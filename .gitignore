@@ -1,0 +1,88 @@
+# Public release allowlist.
+# Everything is ignored unless it is listed under "Allowed" below.
+# Add a path only after it has been reviewed and approved for public release.
+# Allow one file at a time, without wildcards.
+# For a file in a folder, list each parent folder (for example !/dir/) and then
+# the file (!/dir/file). Listing the folder alone does not allow its files.
+
+# Ignore everything.
+*
+
+# Allowed
+!/.gitignore
+!/.gitattributes
+!/README.md
+
+!/backend/
+!/backend/package.json
+!/backend/package-lock.json
+!/backend/tsconfig.json
+!/backend/src/
+!/backend/src/api.ts
+!/backend/src/channel.ts
+!/backend/src/config.ts
+!/backend/src/dev-content-store.ts
+!/backend/src/dev-providers.ts
+!/backend/src/dev-state.ts
+!/backend/src/escrow.ts
+!/backend/src/notes.ts
+!/backend/src/poe.ts
+!/backend/src/ports.ts
+!/backend/src/registry.ts
+!/backend/src/wasm-executor.ts
+!/backend/src/wasm-profile.ts
+!/backend/src/worker.ts
+!/backend/src/main.ts
+!/backend/src/merkle.ts
+!/backend/src/opening-store.ts
+!/backend/src/sdk.ts
+!/backend/src/sealed.ts
+!/backend/src/validator-main.ts
+!/backend/test/
+!/backend/test/channel.test.ts
+!/backend/test/modules.test.ts
+!/backend/test/sdk.test.ts
+!/backend/test/state.test.ts
+!/backend/test/wasm.test.ts
+!/backend/test/api.test.ts
+!/backend/test/escrow.test.ts
+!/backend/test/opening-store.test.ts
+!/backend/test/poe.test.ts
+!/backend/test/restart.test.ts
+!/backend/test/trade.test.ts
+
+!/sdk-python/
+!/sdk-python/requirements.txt
+!/sdk-python/spuk_sdk/
+!/sdk-python/spuk_sdk/channel.py
+!/sdk-python/spuk_sdk/client.py
+!/sdk-python/spuk_sdk/dev.py
+!/sdk-python/spuk_sdk/__init__.py
+!/sdk-python/tests/
+!/sdk-python/tests/node_peer.mjs
+!/sdk-python/tests/test_channel_interop.py
+!/sdk-python/tests/__init__.py
+!/sdk-python/tests/test_api.py
+
+# Never allowed. These rules come last so that they override the list above.
+# Secrets and keys.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.opening
+# Databases and stored state.
+*.db
+*.sqlite
+*.sqlite3
+*.state
+# Installed packages, caches, logs and temporary files.
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.cache/
+*.log
+*.tmp
