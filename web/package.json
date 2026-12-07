@@ -1,0 +1,15 @@
+{
+  "name": "spuk-web",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "devnet": "node devnet.mjs",
+    "build": "next build"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.170.0"
+  }
+}

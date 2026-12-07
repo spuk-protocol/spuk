@@ -78,6 +78,20 @@
 !/sdk-python/tests/__init__.py
 !/sdk-python/tests/test_api.py
 
+!/web/
+!/web/package.json
+!/web/package-lock.json
+!/web/next.config.mjs
+!/web/app/
+!/web/app/layout.js
+!/web/app/page.js
+!/web/app/scripts.js
+!/web/app/markup.html
+!/web/app/globals.css
+!/web/app/site.js
+!/web/app/hero.js
+!/web/app/tiles.js
+
 # Never allowed. These rules come last so that they override the list above.
 # Secrets and keys.
 .env
