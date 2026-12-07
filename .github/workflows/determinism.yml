@@ -1,0 +1,42 @@
+# Run the backend tests, including the WebAssembly ones, on two processor types.
+# The tests assert exact result bytes, so passing on both means those cases agree.
+name: determinism
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            sha256: 983004b8ccbc204705de9b8717fcec22ac42ea7f16be8343b970e942aa5d6a68
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            sha256: 7eb77d0cfbcd46f4676711536df7d2c355827c9f5554095169225a1110839f72
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+      - name: Install Wasmtime
+        run: |
+          name=wasmtime-v48.0.10-${{ matrix.arch }}-linux
+          curl -sfLO "https://github.com/bytecodealliance/wasmtime/releases/download/v48.0.10/$name.tar.xz"
+          echo "${{ matrix.sha256 }}  $name.tar.xz" | sha256sum -c -
+          tar -xf "$name.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      # Fails here if the runtime is missing, because the tests would only skip.
+      - run: wasmtime --version
+      - run: npm ci
+        working-directory: backend
+      - run: npm run typecheck
+        working-directory: backend
+      - run: npm test
+        working-directory: backend

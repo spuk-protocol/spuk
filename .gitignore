@@ -13,6 +13,10 @@
 !/.gitattributes
 !/README.md
 
+!/.github/
+!/.github/workflows/
+!/.github/workflows/determinism.yml
+
 !/backend/
 !/backend/package.json
 !/backend/package-lock.json
