@@ -5,15 +5,18 @@
 //
 // Program interface used here: export "run", with i32 or i64 parameters and at most
 // one i32 or i64 result. The result bytes are "ok:<value>", "trap" or "out-of-fuel".
-// A program or input that cannot be run gives "invalid-task". A host failure
-// (crash, timeout, missing runtime or file) throws, so nothing is committed.
+// A program or input that cannot be run gives "invalid-task", and one that cannot
+// be fetched gives "data-unavailable". A failing runtime (crash, timeout, missing)
+// throws, so nothing is committed.
+// shortcut: unavailable data is reported at once; a networked loader must retry
+// until close to the commit deadline first.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
-import { INVALID_TASK, InvalidTaskError, checkPositiveInteger } from './config.ts';
+import { DATA_UNAVAILABLE, DataUnavailableError, INVALID_TASK, InvalidTaskError, checkPositiveInteger } from './config.ts';
 import type { TaskExecutor } from './ports.ts';
 import { ProfileError, checkProgram, limitCallDepth } from './wasm-profile.ts';
 
@@ -75,6 +78,7 @@ export class WasmtimeExecutor implements TaskExecutor {
       return await this.#execute(task);
     } catch (error) {
       if (error instanceof ProfileError || error instanceof InvalidTaskError) return Buffer.from(INVALID_TASK);
+      if (error instanceof DataUnavailableError) return Buffer.from(DATA_UNAVAILABLE);
       throw error;
     }
   }

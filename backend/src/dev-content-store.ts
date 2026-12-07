@@ -5,7 +5,7 @@
 
 import { mkdir, open, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { InvalidTaskError } from './config.ts';
+import { DataUnavailableError, InvalidTaskError } from './config.ts';
 import { programHashOf } from './wasm-executor.ts';
 import { LIMITS } from './wasm-profile.ts';
 
@@ -53,8 +53,10 @@ export class DevContentStore {
 
   async #get(hash: string, limit: number): Promise<Buffer> {
     // The name comes from a task, so it must not be able to leave the directory.
-    if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('not a content hash');
-    const handle = await open(join(this.#directory, hash), 'r');
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw new InvalidTaskError('not a content hash');
+    const handle = await open(join(this.#directory, hash), 'r').catch((error: NodeJS.ErrnoException) => {
+      throw error.code === 'ENOENT' ? new DataUnavailableError('content is not available') : error;
+    });
     try {
       // Read at most one byte over the limit, however large the file is.
       const buffer = Buffer.alloc(limit + 1);
@@ -62,9 +64,9 @@ export class DevContentStore {
       for (let read = 1; read > 0 && length < buffer.length; length += read) {
         ({ bytesRead: read } = await handle.read(buffer, length, buffer.length - length, length));
       }
-      if (length > limit) throw new Error('content too large');
+      if (length > limit) throw new InvalidTaskError('content too large');
       const bytes = buffer.subarray(0, length);
-      if (programHashOf(bytes) !== hash) throw new Error('content does not match its hash');
+      if (programHashOf(bytes) !== hash) throw new DataUnavailableError('content does not match its hash');
       return bytes;
     } finally {
       await handle.close();

@@ -12,6 +12,12 @@ export const INVALID_TASK = Buffer.from('invalid-task');
 /** The program or input is unusable, the same for every validator. Not a host failure. */
 export class InvalidTaskError extends Error {}
 
+/** The result a validator commits when it cannot get the program or the input. */
+export const DATA_UNAVAILABLE = Buffer.from('data-unavailable');
+
+/** This validator cannot get the data. Others may be able to. */
+export class DataUnavailableError extends Error {}
+
 /** Timeouts in blocks. No value is settled, so there is no default. */
 export interface Windows {
   commitWindowBlocks: number;

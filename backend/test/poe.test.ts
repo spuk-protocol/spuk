@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { INVALID_TASK } from '../src/config.ts';
+import { DATA_UNAVAILABLE, INVALID_TASK } from '../src/config.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { PoeEngine, RuleError } from '../src/poe.ts';
 import type { ValidatorSelector } from '../src/ports.ts';
@@ -112,6 +112,26 @@ test('a false claim that a task cannot be run loses to the committee', () => {
   round({ v3: R, v4: R, v5: R, v6: R, v7: R }, 2);
   assert.equal(task.status, 'accepted');
   assert.deepEqual(task.slashes, [{ validator: 'v1', reason: 'losing_side' }]);
+});
+
+test('a pair without the data cannot settle a task: the committee has it and they lose', () => {
+  const { task, round } = setup();
+  round({ v1: DATA_UNAVAILABLE, v2: DATA_UNAVAILABLE }, 1);
+  assert.equal(task.status, 'open');
+  assert.equal(task.round, 'committee');
+  round({ v3: R, v4: R, v5: R, v6: R, v7: R }, 2);
+  assert.equal(task.status, 'accepted');
+  assert.deepEqual(task.slashes.map((s) => s.validator), ['v1', 'v2']);
+});
+
+test('data nobody can get fails the task and slashes nobody who answered', () => {
+  const { task, round } = setup();
+  round({ v1: DATA_UNAVAILABLE, v2: DATA_UNAVAILABLE }, 1);
+  const U = DATA_UNAVAILABLE;
+  round({ v3: U, v4: U, v5: U, v6: U, v7: R }, 2); // v7 did get it
+  assert.equal(task.status, 'failed');
+  assert.equal(task.settlement, 'refunded');
+  assert.deepEqual(task.slashes, []);
 });
 
 test('opening a canary slashes a pair that agreed on a wrong answer', () => {

@@ -311,6 +311,33 @@ test('a task that cannot be run gives one agreed result, without starting a runt
   assert.equal(await run(Buffer.from('not wasm'), []), 'invalid-task');
 });
 
+test('a reference that is not a hash, or content over the limit, is the fault of the task', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spuk-invalid-'));
+  try {
+    const content = new DevContentStore(root);
+    const run = new WasmtimeExecutor({
+      command: ['spuk-no-such-runtime'], fuel: 1, loadProgram: content.loadProgram, loadInput: content.loadInput,
+    });
+    const programHash = await content.putProgram(add);
+    const oversized = 'a'.repeat(64);
+    await writeFile(join(root, oversized), Buffer.alloc(2000));
+    for (const task of [
+      { programHash: '../outside', encryptedInputRef: oversized },
+      { programHash, encryptedInputRef: 'not-a-hash' },
+      { programHash, encryptedInputRef: oversized },
+    ]) assert.equal((await run.execute(task)).toString(), 'invalid-task');
+    // A file that is not there, or was altered, may still be good elsewhere.
+    const missing = 'b'.repeat(64);
+    const altered = 'c'.repeat(64);
+    await writeFile(join(root, altered), '["1","2"]');
+    for (const encryptedInputRef of [missing, altered]) {
+      assert.equal((await run.execute({ programHash, encryptedInputRef })).toString(), 'data-unavailable');
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('Wasmtime: a program that does not match or a missing runtime produce no result', { skip }, async () => {
   const task = { programHash: programHashOf(add), encryptedInputRef: 'in' };
   await assert.rejects(executor([], { in: [1n, 2n] }).execute(task), /does not match its hash/);

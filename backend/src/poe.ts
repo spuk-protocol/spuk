@@ -10,10 +10,15 @@
 //     Members of the first committee are slashed only for not revealing;
 //   - "invalid task" is matched and judged like any result; when it wins, the task
 //     fails and is refunded;
+//   - "data unavailable" never settles a task by the pair alone, because two
+//     validators can share a local fault: it goes to a committee. When a committee
+//     majority says so, the task fails and is refunded, and only validators who did
+//     not reveal are slashed. When the committee has the data, it loses like any
+//     other result;
 //   - a canary task carries a commitment to its answer. Once the task has closed,
 //     opening it slashes every wrong answer, whatever the majority said.
 
-import { COMMITMENT_BYTES, COMMITTEE_SIZE, INVALID_TASK, PAIR_SIZE, checkPositiveInteger } from './config.ts';
+import { COMMITMENT_BYTES, COMMITTEE_SIZE, DATA_UNAVAILABLE, INVALID_TASK, PAIR_SIZE, checkPositiveInteger } from './config.ts';
 import type { Windows } from './config.ts';
 import type { CommitmentScheme, ValidatorSelector } from './ports.ts';
 
@@ -187,7 +192,7 @@ export class PoeEngine {
   #closeRound(task: Task, at: number): void {
     if (task.round === 'pair') {
       const [a, b] = task.pair.map((v) => task.reveals.get(v));
-      if (a && b && a.equals(b)) {
+      if (a && b && a.equals(b) && !a.equals(DATA_UNAVAILABLE)) {
         // Match: escrow pays the agent and both validators earn a fee.
         this.#accept(task, a);
         task.feeEligible = [...task.pair];
@@ -222,10 +227,12 @@ export class PoeEngine {
         return;
       }
     }
+    // Someone who did get the data was not wrong to answer, so nobody loses to "unavailable".
+    const judged = winner !== undefined && winner !== DATA_UNAVAILABLE.toString('hex');
     for (const validator of [...task.pair, ...task.committee]) {
       const r = task.reveals.get(validator);
       if (!r) task.slashes.push({ validator, reason: 'no_reveal' });
-      else if (winner !== undefined && r.toString('hex') !== winner) task.slashes.push({ validator, reason: 'losing_side' });
+      else if (judged && r.toString('hex') !== winner) task.slashes.push({ validator, reason: 'losing_side' });
     }
     if (winner === undefined) {
       Object.assign(task, { status: 'failed', settlement: 'refunded' });
@@ -235,7 +242,7 @@ export class PoeEngine {
   }
 
   #accept(task: Task, result: Buffer): void {
-    const invalid = result.equals(INVALID_TASK);
-    Object.assign(task, { status: invalid ? 'failed' : 'accepted', result, settlement: invalid ? 'refunded' : 'released' });
+    const failed = result.equals(INVALID_TASK) || result.equals(DATA_UNAVAILABLE);
+    Object.assign(task, { status: failed ? 'failed' : 'accepted', result, settlement: failed ? 'refunded' : 'released' });
   }
 }
