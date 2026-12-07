@@ -91,6 +91,8 @@
 !/web/app/site.js
 !/web/app/hero.js
 !/web/app/tiles.js
+!/web/app/opengraph-image.png
+!/web/app/opengraph-image.alt.txt
 
 # Never allowed. These rules come last so that they override the list above.
 # Secrets and keys.
