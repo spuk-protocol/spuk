@@ -21,11 +21,11 @@ export class ApiError extends Error {
 
 export interface TaskView {
   id: string;
-  status: 'open' | 'accepted' | 'needs_decision';
+  status: 'open' | 'accepted' | 'failed';
   round: 'pair' | 'committee';
   phase: 'commit' | 'reveal';
   deadline: number;
-  settlement: 'locked' | 'released';
+  settlement: 'locked' | 'released' | 'refunded';
   height: number;
 }
 
@@ -67,8 +67,15 @@ export class SpukClient {
     return value;
   }
 
-  async postTask(task: { programHash: string; encryptedInputRef: string; amount: bigint }): Promise<string> {
-    return (await this.request<{ id: string }>('/tasks', { ...task, amount: task.amount.toString() })).id;
+  /** A canary is posted like any task, with a commitment to its known answer. */
+  async postTask(task: { programHash: string; encryptedInputRef: string; amount: bigint }, canary?: Buffer): Promise<string> {
+    return (await this.request<{ id: string }>('/tasks', {
+      ...task, amount: task.amount.toString(), canaryCommitment: canary?.toString('hex'),
+    })).id;
+  }
+
+  async openCanary(taskId: string, answer: Buffer, salt: Buffer): Promise<void> {
+    await this.request(`/tasks/${encodeURIComponent(taskId)}/canary`, { answer: answer.toString('hex'), salt: salt.toString('hex') });
   }
 
   getTask(id: string): Promise<TaskView> {
@@ -135,7 +142,9 @@ export interface EscrowView {
   seller: string;
   amount: bigint;
   timeoutHeight: number;
-  state: 'locked' | 'committed' | 'paid' | 'expired';
+  state: 'locked' | 'committed' | 'revealed' | 'paid' | 'refunded' | 'expired';
+  /** The task that verifies the work, once the seller has committed. */
+  taskId?: string;
   /** Present only for the buyer, after payment. */
   result?: Buffer;
 }
@@ -146,7 +155,7 @@ export class TradingAgent extends Signer {
     super('agentId', client, id, privateKey, scheme);
   }
 
-  async openEscrow(terms: { seller: string; amount: bigint; timeoutHeight: number }): Promise<string> {
+  async openEscrow(terms: { seller: string; amount: bigint; timeoutHeight: number; programHash?: string; encryptedInputRef?: string }): Promise<string> {
     const height = await this.client.height();
     const nonce = randomBytes(16).toString('hex'); // keeps two equal requests distinct
     return (await this.signed<{ id: string }>('/escrows', { ...terms, amount: terms.amount.toString(), height, nonce })).id;

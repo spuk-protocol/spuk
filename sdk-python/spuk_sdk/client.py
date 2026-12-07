@@ -28,11 +28,11 @@ class ApiError(Exception):
 @dataclass(frozen=True)
 class TaskView:
     id: str
-    status: str  # open | accepted | needs_decision
+    status: str  # open | accepted | failed
     round: str  # pair | committee
     phase: str  # commit | reveal
     deadline: int
-    settlement: str  # locked | released
+    settlement: str  # locked | released | refunded
     height: int
 
 
@@ -62,7 +62,7 @@ class EscrowView:
     seller: str
     amount: int = field(repr=False)
     timeout_height: int
-    state: str  # locked | committed | paid | expired
+    state: str  # locked | committed | revealed | paid | refunded | expired
     result: bytes | None = field(default=None, repr=False)  # buyer only, after payment
 
 

@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
+import { checkPositiveInteger } from './config.ts';
 import type { TaskExecutor } from './ports.ts';
 import { checkProgram, limitCallDepth } from './wasm-profile.ts';
 
@@ -33,6 +34,20 @@ export function wslPath(path: string): string {
   const { root } = win32.parse(path);
   if (!/^[a-z]:\\$/i.test(root)) throw new Error('expected a path on a Windows drive');
   return `/mnt/${root[0].toLowerCase()}/${path.slice(root.length).replaceAll('\\', '/')}`;
+}
+
+/** Wasmtime settings from SPUK_WASMTIME, SPUK_WASMTIME_WSL and SPUK_FUEL. */
+export function wasmtimeFromEnv(content: Pick<WasmtimeOptions, 'loadProgram' | 'loadInput'>): WasmtimeExecutor {
+  const path = process.env.SPUK_WASMTIME;
+  if (!path) throw new Error('SPUK_WASMTIME is not set');
+  const distribution = process.env.SPUK_WASMTIME_WSL;
+  return new WasmtimeExecutor({
+    command: distribution ? ['wsl.exe', '-d', distribution, '--exec', path] : [path],
+    guestPath: distribution ? wslPath : undefined,
+    fuel: checkPositiveInteger(Number(process.env.SPUK_FUEL), 'SPUK_FUEL'),
+    loadProgram: content.loadProgram,
+    loadInput: content.loadInput,
+  });
 }
 
 export const programHashOf = (program: Uint8Array) => createHash('sha3-256').update(program).digest('hex');

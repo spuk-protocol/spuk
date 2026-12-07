@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createApi } from '../src/api.ts';
+import { DevCanaries } from '../src/dev-canary.ts';
 import { DevContentStore } from '../src/dev-content-store.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { DevState } from '../src/dev-state.ts';
@@ -63,6 +64,80 @@ const runInNode = async (program: Buffer, ...args: number[]) => {
   const { instance } = await WebAssembly.instantiate(program as BufferSource);
   return (instance.exports.run as (...a: number[]) => number)(...args);
 };
+
+const canaryState = () => new DevState({
+  scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) },
+  windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'],
+});
+
+/** A stand-in that adds the two inputs, so these tests need no Wasmtime. */
+function canaries(state: DevState, perMille: number, fail = () => false) {
+  const inputs = new Map<string, bigint[]>();
+  return new DevCanaries({
+    state, scheme: devCommitments, perMille, random: () => 0,
+    content: {
+      loadProgram: async (hash) => (hash === 'constant' ? trapping : add),
+      putInput: async (values) => {
+        const ref = `input-${inputs.size}`;
+        inputs.set(ref, values);
+        return ref;
+      },
+    },
+    executor: {
+      execute: async ({ programHash, encryptedInputRef }) => {
+        if (fail()) throw new Error('runtime down');
+        const [a, b] = inputs.get(encryptedInputRef) ?? [];
+        return Buffer.from(programHash === 'constant' ? 'trap' : `ok:${BigInt.asIntN(32, a + b)}`);
+      },
+    },
+  });
+}
+
+test('canaries: a program with guessable answers is refused', async () => {
+  const generator = canaries(canaryState(), 1000);
+  await assert.rejects(generator.admit('constant'), /too easy to guess/);
+  await assert.rejects(generator.tick(), /no canary program/);
+});
+
+test('canaries: one is posted for a real task, and a wrong pair is slashed when it closes', async () => {
+  const state = canaryState();
+  const generator = canaries(state, 1000);
+  await generator.admit('sum');
+  const real = state.post({ programHash: 'sum', encryptedInputRef: 'real', amount: 7n });
+  await generator.tick();
+  await generator.tick(); // a canary draws no canary of its own
+  const [, canary, ...rest] = state.engine.tasks();
+  assert.deepEqual(rest, []);
+  assert.equal(canary.amount, 7n);
+  assert.equal(state.engine.get(real).canary, undefined);
+
+  const salt = Buffer.alloc(32, 4);
+  const lazy = Buffer.from('ok:0');
+  for (const v of ['v1', 'v2']) state.commit(canary.id, v, devCommitments.validator(lazy, salt, v));
+  for (const v of ['v1', 'v2']) state.reveal(canary.id, v, lazy, salt);
+  await generator.tick();
+  assert.deepEqual(state.engine.get(canary.id).slashes.map((s) => s.reason), ['wrong_canary', 'wrong_canary']);
+});
+
+test('canaries: rate zero posts none, and a failed run is tried again', async () => {
+  const off = canaryState();
+  const none = canaries(off, 0);
+  await none.admit('sum');
+  off.post({ programHash: 'sum', encryptedInputRef: 'real', amount: 1n });
+  await none.tick();
+  assert.equal(off.engine.tasks().length, 1);
+
+  let down = false;
+  const state = canaryState();
+  const generator = canaries(state, 1000, () => down);
+  await generator.admit('sum');
+  state.post({ programHash: 'sum', encryptedInputRef: 'real', amount: 1n });
+  down = true;
+  await assert.rejects(generator.tick(), /runtime down/);
+  down = false;
+  await generator.tick();
+  assert.equal(state.engine.tasks().length, 2);
+});
 
 test('the profile rejects what it does not allow', () => {
   const rejected: Record<string, Buffer> = {
@@ -207,6 +282,30 @@ test('Wasmtime: wrong program, wrong input or missing runtime produce no result'
     command: ['spuk-no-such-runtime'], fuel: 1, loadProgram: async () => add, loadInput: async () => [1n, 2n],
   });
   await assert.rejects(broken.execute(task), /without a result/);
+});
+
+test('Wasmtime: a real program is admitted and its canary answer matches an honest run', { skip }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spuk-canary-'));
+  try {
+    const content = new DevContentStore(root);
+    const programHash = await content.putProgram(add);
+    const run = new WasmtimeExecutor({ ...wasmtime!, fuel: 100_000, loadProgram: content.loadProgram, loadInput: content.loadInput });
+    const state = canaryState();
+    const generator = new DevCanaries({ state, scheme: devCommitments, executor: run, content, perMille: 1000, random: () => 0 });
+    await generator.admit(programHash);
+    state.post({ programHash, encryptedInputRef: await content.putInput([1n, 2n]), amount: 1n });
+    await generator.tick();
+    const canary = state.engine.tasks()[1];
+    const answer = await run.execute(canary);
+    const salt = Buffer.alloc(32, 5);
+    for (const v of ['v1', 'v2']) state.commit(canary.id, v, devCommitments.validator(answer, salt, v));
+    for (const v of ['v1', 'v2']) state.reveal(canary.id, v, answer, salt);
+    await generator.tick();
+    assert.equal(state.engine.get(canary.id).canaryOpened, true);
+    assert.deepEqual(state.engine.get(canary.id).slashes, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('Wasmtime: two workers execute a real program and the task is accepted', { skip }, async () => {

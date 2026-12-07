@@ -25,7 +25,7 @@ import { DevContentStore } from './dev-content-store.ts';
 import { devCommitments, devExecutor } from './dev-providers.ts';
 import { FileOpeningStore } from './opening-store.ts';
 import { SpukClient, ValidatorAgent } from './sdk.ts';
-import { WasmtimeExecutor, wslPath } from './wasm-executor.ts';
+import { wasmtimeFromEnv } from './wasm-executor.ts';
 import { ValidatorWorker } from './worker.ts';
 
 function env(name: string): string {
@@ -48,17 +48,8 @@ const id = env('SPUK_VALIDATOR_ID');
 const pollMs = checkPositiveInteger(Number(process.env.SPUK_POLL_MS ?? 1000), 'SPUK_POLL_MS');
 
 function taskExecutor() {
-  const path = process.env.SPUK_WASMTIME;
-  if (!path) return devExecutor;
-  const distribution = process.env.SPUK_WASMTIME_WSL;
-  const content = new DevContentStore(env('SPUK_CONTENT_DIR'));
-  return new WasmtimeExecutor({
-    command: distribution ? ['wsl.exe', '-d', distribution, '--exec', path] : [path],
-    guestPath: distribution ? wslPath : undefined,
-    fuel: checkPositiveInteger(Number(env('SPUK_FUEL')), 'SPUK_FUEL'),
-    loadProgram: content.loadProgram,
-    loadInput: content.loadInput,
-  });
+  if (!process.env.SPUK_WASMTIME) return devExecutor;
+  return wasmtimeFromEnv(new DevContentStore(env('SPUK_CONTENT_DIR')));
 }
 
 const worker = new ValidatorWorker(

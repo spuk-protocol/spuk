@@ -104,7 +104,9 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
       if (typeof timeoutHeight !== 'number' || !Number.isSafeInteger(timeoutHeight) || timeoutHeight <= height) {
         throw new HttpError(400, 'timeoutHeight must be a future block height');
       }
-      return [201, { id: state.openEscrow(payload, { buyer: caller, seller, amount: amountOf(data.amount), timeoutHeight }) }];
+      const work = data.programHash === undefined && data.encryptedInputRef === undefined ? undefined
+        : { programHash: text(data.programHash, 'programHash'), encryptedInputRef: text(data.encryptedInputRef, 'encryptedInputRef') };
+      return [201, { id: state.openEscrow(payload, { buyer: caller, seller, amount: amountOf(data.amount), timeoutHeight, work }) }];
     }
 
     const height = state.height;
@@ -121,7 +123,7 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
       const result = caller === found.buyer && found.state === 'paid' ? found.resultFor(caller).toString('hex') : undefined;
       return [200, {
         id, buyer: found.buyer, seller: found.seller, amount: found.amount.toString(),
-        timeoutHeight: found.timeoutHeight, state: found.state, result,
+        timeoutHeight: found.timeoutHeight, state: found.state, result, taskId: found.taskId,
       }];
     } else {
       throw new HttpError(404, 'not found');
@@ -161,8 +163,13 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
         programHash: text(body.programHash, 'programHash'),
         encryptedInputRef: text(body.encryptedInputRef, 'encryptedInputRef'),
         amount,
-      });
+      }, body.canaryCommitment === undefined ? undefined : hex(body.canaryCommitment, 'canaryCommitment'));
       return [201, { id }];
+    }
+    // Needs the salt, which only the creator of the canary holds.
+    if (head === 'tasks' && id && action === 'canary') {
+      state.openCanary(id, hex(body.answer, 'answer'), hex(body.salt, 'salt'));
+      return [200, { ok: true }];
     }
     if (path === '/assignments') {
       const { id: validator, data } = authenticate(path, body, 'validatorId', validatorKeys);

@@ -3,10 +3,13 @@
 // This is a reference model, not chain code: block height is passed in, there is
 // no clock, no randomness and no network access.
 //
-// Not implemented (the task is held, nothing is invented):
-//   - a committee without a majority;
-//   - payment after a committee decision.
-// Provisional: the committee also commits and then reveals.
+// Provisional rules:
+//   - the committee also commits and then reveals;
+//   - a committee without a majority is followed by one more committee of fresh
+//     validators; without a majority there either, the task fails and is refunded.
+//     Members of the first committee are slashed only for not revealing;
+//   - a canary task carries a commitment to its answer. Once the task has closed,
+//     opening it slashes every wrong answer, whatever the majority said.
 
 import { COMMITMENT_BYTES, COMMITTEE_SIZE, PAIR_SIZE, checkPositiveInteger } from './config.ts';
 import type { Windows } from './config.ts';
@@ -22,20 +25,25 @@ export interface TaskSpec {
 
 export interface Slash {
   validator: string;
-  reason: 'no_reveal' | 'losing_side';
+  reason: 'no_reveal' | 'losing_side' | 'wrong_canary';
 }
 
 export interface Task extends TaskSpec {
   id: string;
-  status: 'open' | 'accepted' | 'needs_decision';
+  status: 'open' | 'accepted' | 'failed';
   round: 'pair' | 'committee';
   phase: 'commit' | 'reveal';
   deadline: number; // last block height at which the current phase accepts input
   pair: string[];
   committee: string[];
+  /** The first committee, once a second one has been drawn. */
+  previousCommittee: string[];
+  /** Commitment to the known answer. Secret: never shown to anyone. */
+  canary?: Buffer;
+  canaryOpened: boolean;
   commitments: Map<string, Buffer>;
   reveals: Map<string, Buffer>;
-  settlement: 'locked' | 'released';
+  settlement: 'locked' | 'released' | 'refunded';
   slashes: Slash[];
   feeEligible: string[];
   result?: Buffer;
@@ -62,13 +70,15 @@ export class PoeEngine {
     this.#validators = [...validators];
   }
 
-  post(spec: TaskSpec, height: number): Task {
+  post(spec: TaskSpec, height: number, canary?: Buffer): Task {
     this.advance(height);
     if (spec.amount <= 0n) throw new RuleError('escrow amount must be positive');
+    if (canary && canary.length !== COMMITMENT_BYTES) throw new RuleError('commitment must be 256 bits');
     const id = `task-${this.#tasks.size + 1}`;
     const pair = this.#select(id, this.#validators, PAIR_SIZE);
     const task: Task = {
-      ...spec, id, pair, committee: [],
+      ...spec, id, pair, committee: [], previousCommittee: [],
+      canary: canary && Buffer.from(canary), canaryOpened: false,
       status: 'open', round: 'pair', phase: 'commit',
       deadline: height + this.#windows.commitWindowBlocks,
       commitments: new Map(), reveals: new Map(),
@@ -101,6 +111,24 @@ export class PoeEngine {
     if (this.#members(task).every((v) => task.reveals.has(v))) this.#closeRound(task, height);
   }
 
+  /** Open the known answer of a closed canary task and slash every wrong answer. */
+  openCanary(taskId: string, answer: Buffer, salt: Buffer, height: number): void {
+    this.advance(height);
+    const task = this.get(taskId);
+    // One message for every refusal, so a task cannot be probed for being a canary.
+    if (!task.canary || task.canaryOpened || task.status === 'open' || !this.#scheme.canary(answer, salt).equals(task.canary)) {
+      throw new RuleError('canary opening not accepted');
+    }
+    task.canaryOpened = true;
+    const wrong = [...task.reveals].filter(([, r]) => !r.equals(answer)).map(([v]) => v);
+    // The known answer replaces the majority as the judge of who was wrong.
+    task.slashes = [
+      ...task.slashes.filter((s) => s.reason === 'no_reveal'),
+      ...wrong.map((validator) => ({ validator, reason: 'wrong_canary' as const })),
+    ];
+    task.feeEligible = task.feeEligible.filter((v) => !wrong.includes(v));
+  }
+
   /** Apply every timeout up to this height. The outcome does not depend on how often it is called. */
   advance(height: number): void {
     if (!Number.isSafeInteger(height) || height < this.#height) throw new RuleError('height must not decrease');
@@ -117,6 +145,11 @@ export class PoeEngine {
     const task = this.#tasks.get(taskId);
     if (!task) throw new RuleError('unknown task');
     return task;
+  }
+
+  /** Every task, in the order posted. */
+  tasks(): Task[] {
+    return [...this.#tasks.values()];
   }
 
   openTasksFor(validator: string): Task[] {
@@ -172,16 +205,29 @@ export class PoeEngine {
       if (r !== undefined) counts.set(r, (counts.get(r) ?? 0) + 1);
     }
     const winner = [...counts].find(([, n]) => n > COMMITTEE_SIZE / 2)?.[0];
+    if (winner === undefined && task.previousCommittee.length === 0) {
+      const fresh = this.#validators.filter((v) => !task.pair.includes(v) && !task.committee.includes(v));
+      // With too few validators for five fresh ones, the task fails below.
+      if (fresh.length >= COMMITTEE_SIZE) {
+        for (const validator of task.committee) {
+          if (!task.reveals.has(validator)) task.slashes.push({ validator, reason: 'no_reveal' });
+        }
+        task.previousCommittee = task.committee;
+        task.committee = this.#select(task.id, fresh, COMMITTEE_SIZE);
+        task.phase = 'commit';
+        task.deadline = at + this.#windows.commitWindowBlocks;
+        return;
+      }
+    }
     for (const validator of [...task.pair, ...task.committee]) {
       const r = task.reveals.get(validator);
       if (!r) task.slashes.push({ validator, reason: 'no_reveal' });
       else if (winner !== undefined && r.toString('hex') !== winner) task.slashes.push({ validator, reason: 'losing_side' });
     }
     if (winner === undefined) {
-      task.status = 'needs_decision'; // no rule for this case
+      Object.assign(task, { status: 'failed', settlement: 'refunded' });
     } else {
-      task.status = 'accepted';
-      task.result = Buffer.from(winner, 'hex'); // settlement stays locked: no payment rule yet
+      Object.assign(task, { status: 'accepted', result: Buffer.from(winner, 'hex'), settlement: 'released' });
     }
   }
 }

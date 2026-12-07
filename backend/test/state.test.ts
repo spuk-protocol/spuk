@@ -279,3 +279,27 @@ test('the real server process is killed and restarted with its state', async () 
     for (const child of running) child.kill('SIGKILL');
   }
 });
+
+test('verified escrow, canary and verdict survive a restart', () => {
+  const before = open('verified', first);
+  const result = Buffer.from('right');
+  const escrow = before.openEscrow('request-1', {
+    buyer: 'alice', seller: 'bob', amount: 5n, timeoutHeight: 50, work: { programHash: 'p', encryptedInputRef: 'i' },
+  });
+  before.escrowCommit(escrow, 'bob', devCommitments.seller(result, salt));
+  const task = before.escrow(escrow)!.taskId!;
+  before.escrowReveal(escrow, 'bob', result, salt);
+  const canary = before.post(spec, devCommitments.canary(result, salt));
+  for (const id of [task, canary]) {
+    for (const v of ['v1', 'v2']) before.commit(id, v, commitment('right', v));
+    for (const v of ['v1', 'v2']) before.reveal(id, v, result, salt);
+  }
+  before.openCanary(canary, result, salt);
+
+  const restored = open('verified');
+  assert.equal(restored.escrow(escrow)!.state, 'paid');
+  assert.equal(restored.escrow(escrow)!.taskId, task);
+  assert.deepEqual(restored.engine.get(task), before.engine.get(task));
+  assert.deepEqual(restored.engine.get(canary), before.engine.get(canary));
+  assert.throws(() => restored.openCanary(canary, result, salt), RuleError);
+});

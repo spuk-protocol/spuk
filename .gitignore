@@ -21,6 +21,7 @@
 !/backend/src/api.ts
 !/backend/src/channel.ts
 !/backend/src/config.ts
+!/backend/src/dev-canary.ts
 !/backend/src/dev-content-store.ts
 !/backend/src/dev-providers.ts
 !/backend/src/dev-state.ts

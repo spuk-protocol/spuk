@@ -7,6 +7,8 @@ export interface CommitmentScheme {
   validator(result: Buffer, salt: Buffer, validatorId: string): Buffer;
   /** H(result || salt), 256-bit output. */
   seller(result: Buffer, salt: Buffer): Buffer;
+  /** Known answer of a canary task. Kept apart from the seller form. */
+  canary(answer: Buffer, salt: Buffer): Buffer;
 }
 
 /** Validator assignment. The randomness source is not settled. */
@@ -46,5 +48,5 @@ export interface TaskExecutor {
   execute(task: { programHash: string; encryptedInputRef: string }): Promise<Buffer>;
 }
 
-// Not declared yet, because no code calls them: input encryption, canary tasks,
-// channel peer authentication, slash amounts.
+// Not declared yet, because no code calls them: input encryption, canary
+// generation, channel peer authentication, slash amounts.

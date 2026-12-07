@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { createApi, signedBytes } from '../src/api.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { DevState } from '../src/dev-state.ts';
-import { ApiError, SpukClient, TradingAgent } from '../src/sdk.ts';
+import { ApiError, SpukClient, TradingAgent, ValidatorAgent } from '../src/sdk.ts';
 
 const validators = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
 const keys = new Map([...validators, 'alice', 'bob', 'eve'].map((id) => [id, generateKeyPairSync('ed25519')]));
@@ -54,6 +54,55 @@ test('an unrevealed escrow expires and stays that way', async () => {
   await client.request('/dev/advance', { blocks: 3 });
   await assert.rejects(bob.reveal(id, opening), status(409));
   assert.equal((await alice.view(id)).state, 'expired');
+});
+
+/** Buyer and seller trade verified work; validators v1 and v2 answer. */
+async function verified(sellerResult: Buffer, validatorResult: Buffer) {
+  const [alice, bob] = ['alice', 'bob'].map(agent);
+  const now = await client.height();
+  const id = await alice.openEscrow({ seller: 'bob', amount: 5n, timeoutHeight: now + 20, programHash: 'p', encryptedInputRef: 'i' });
+  assert.equal((await alice.view(id)).taskId, undefined); // nobody is assigned before the seller commits
+  const opening = bob.prepare(sellerResult);
+  await bob.commit(id, opening);
+  const taskId = (await alice.view(id)).taskId!;
+  await bob.reveal(id, opening);
+  assert.equal((await alice.view(id)).state, 'revealed');
+  assert.equal((await alice.view(id)).result, undefined); // not before the verdict
+  assert.equal((await client.getTask(taskId)).settlement, 'locked');
+  const pair = ['v1', 'v2'].map((v) => new ValidatorAgent(client, v, keys.get(v)!.privateKey, devCommitments));
+  const openings = pair.map((v) => v.prepare(validatorResult));
+  for (const [i, v] of pair.entries()) await v.commit(taskId, openings[i]);
+  for (const [i, v] of pair.entries()) await v.reveal(taskId, openings[i]);
+  return { view: await alice.view(id), task: await client.getTask(taskId) };
+}
+
+test('verified work: the seller is paid only when validators confirm the revealed result', async () => {
+  const good = await verified(result, result);
+  assert.equal(good.view.state, 'paid');
+  assert.ok(good.view.result?.equals(result));
+  assert.equal(good.task.settlement, 'released');
+
+  const bad = await verified(Buffer.from('made up'), result);
+  assert.equal(bad.view.state, 'refunded');
+  assert.equal(bad.view.result, undefined);
+  assert.equal(bad.task.settlement, 'refunded');
+});
+
+test('verified work: a seller who misses the timeout is refunded to the buyer', async () => {
+  const alice = agent('alice');
+  const now = await client.height();
+  const id = await alice.openEscrow({ seller: 'bob', amount: 5n, timeoutHeight: now + 2, programHash: 'p', encryptedInputRef: 'i' });
+  await client.request('/dev/advance', { blocks: 3 });
+  assert.equal((await alice.view(id)).state, 'refunded');
+});
+
+test('a canary is posted and opened through the API', async () => {
+  const salt = Buffer.alloc(32, 3);
+  const taskId = await client.postTask({ programHash: 'p', encryptedInputRef: 'i', amount: 1n }, devCommitments.canary(result, salt));
+  await assert.rejects(client.openCanary(taskId, result, salt), status(409)); // still open
+  await client.request('/dev/advance', { blocks: 30 });
+  await client.openCanary(taskId, result, salt);
+  assert.deepEqual(Object.keys(await client.getTask(taskId)).filter((k) => k.startsWith('canary')), []);
 });
 
 test('rejects bad terms, a replayed open request and a validator posing as an agent', async () => {

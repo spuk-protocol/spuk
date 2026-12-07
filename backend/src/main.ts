@@ -9,13 +9,22 @@
 // SPUK_STATE_KEY (64 hex characters; do not store it in this project). Without
 // SPUK_STATE_FILE the state is in memory only. A development harness, not for
 // production.
+// Optional canary tasks, off unless SPUK_CANARY_PROGRAMS is set:
+//   SPUK_CANARY_PROGRAMS   program hashes in the content directory, comma separated
+//   SPUK_CANARY_PER_MILLE  chance of a canary per real task, in thousandths
+//   SPUK_CANARY_TICK_MS    optional, default 1000
+// They need SPUK_WASMTIME, SPUK_FUEL and SPUK_CONTENT_DIR, set as for the
+// validators (see validator-main.ts), with the same fuel.
 
 import { createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createApi } from './api.ts';
 import { checkPositiveInteger } from './config.ts';
+import { DevCanaries } from './dev-canary.ts';
+import { DevContentStore } from './dev-content-store.ts';
 import { devCommitments, devSelector } from './dev-providers.ts';
 import { DevState } from './dev-state.ts';
+import { wasmtimeFromEnv } from './wasm-executor.ts';
 
 function env(name: string): string {
   const value = process.env[name];
@@ -53,6 +62,18 @@ const state = new DevState({
   },
   validators: [...keys.keys()],
 }, persistence());
+
+if (process.env.SPUK_CANARY_PROGRAMS) {
+  const content = new DevContentStore(env('SPUK_CONTENT_DIR'));
+  const canaries = new DevCanaries({
+    state, scheme: devCommitments, executor: wasmtimeFromEnv(content), content,
+    perMille: Number(env('SPUK_CANARY_PER_MILLE')),
+  });
+  for (const programHash of process.env.SPUK_CANARY_PROGRAMS.split(',')) await canaries.admit(programHash.trim());
+  const tickMs = checkPositiveInteger(Number(process.env.SPUK_CANARY_TICK_MS ?? 1000), 'SPUK_CANARY_TICK_MS');
+  // The message only: never which task is a canary, nor an answer.
+  setInterval(() => canaries.tick().catch((error: Error) => console.error(`canary: ${error.message}`)), tickMs);
+}
 
 const port = checkPositiveInteger(Number(process.env.SPUK_PORT ?? 8787), 'SPUK_PORT');
 // Loopback only, on purpose: task posting and /dev/advance are not authenticated.

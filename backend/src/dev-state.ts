@@ -18,6 +18,7 @@ import type { KeyObject } from 'node:crypto';
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SealedEscrow } from './escrow.ts';
+import type { Work } from './escrow.ts';
 import { ShieldedNotes } from './notes.ts';
 import type { Transfer } from './notes.ts';
 import { PoeEngine, RuleError } from './poe.ts';
@@ -48,6 +49,8 @@ export interface EscrowTerms {
   seller: string;
   amount: bigint;
   timeoutHeight: number;
+  /** Work for validators to verify. Payment then waits for the PoE verdict. */
+  work?: Work;
 }
 
 /** The stored state cannot be used, or can no longer be written. */
@@ -115,8 +118,12 @@ export class DevState {
     return this.#height;
   }
 
-  post({ programHash, encryptedInputRef, amount }: TaskSpec): string {
-    return this.#run({ op: 'post', programHash, encryptedInputRef, amount: amount.toString() }) as string;
+  post({ programHash, encryptedInputRef, amount }: TaskSpec, canary?: Buffer): string {
+    return this.#run({ op: 'post', programHash, encryptedInputRef, amount: amount.toString(), canary: canary?.toString('hex') }) as string;
+  }
+
+  openCanary(taskId: string, answer: Buffer, salt: Buffer): void {
+    this.#run({ op: 'canaryOpen', taskId, answer: answer.toString('hex'), salt: salt.toString('hex') });
   }
 
   commit(taskId: string, validator: string, commitment: Buffer): void {
@@ -127,8 +134,8 @@ export class DevState {
     this.#run({ op: 'reveal', taskId, validator, result: result.toString('hex'), salt: salt.toString('hex') });
   }
 
-  openEscrow(request: string, { buyer, seller, amount, timeoutHeight }: EscrowTerms): string {
-    return this.#run({ op: 'escrowOpen', request, buyer, seller, amount: amount.toString(), timeoutHeight }) as string;
+  openEscrow(request: string, { buyer, seller, amount, timeoutHeight, work }: EscrowTerms): string {
+    return this.#run({ op: 'escrowOpen', request, buyer, seller, amount: amount.toString(), timeoutHeight, ...work }) as string;
   }
 
   escrowCommit(id: string, caller: string, commitment: Buffer): void {
@@ -159,6 +166,7 @@ export class DevState {
     if (this.#broken) throw new StateError('state could not be written; restart the harness');
     this.#picks = [];
     const outcome = this.#apply(entry);
+    this.#settle();
     if (!this.#file) return outcome;
     if (this.#picks.length) entry.picks = this.#picks;
     this.#entries.push(entry);
@@ -185,7 +193,9 @@ export class DevState {
       case 'post':
         return this.engine.post({
           programHash: string(e.programHash), encryptedInputRef: string(e.encryptedInputRef), amount: BigInt(string(e.amount)),
-        }, height).id;
+        }, height, e.canary === undefined ? undefined : bytes(e.canary)).id;
+      case 'canaryOpen':
+        return this.engine.openCanary(string(e.taskId), bytes(e.answer), bytes(e.salt), height);
       case 'commit':
         return this.engine.commit(string(e.taskId), string(e.validator), bytes(e.commitment), height);
       case 'reveal':
@@ -198,12 +208,18 @@ export class DevState {
         const id = `escrow-${this.#escrows.size + 1}`;
         this.#escrows.set(id, new SealedEscrow(this.#scheme, {
           buyer: string(e.buyer), seller: string(e.seller), amount: BigInt(string(e.amount)), timeoutHeight,
+          work: e.programHash === undefined ? undefined : { programHash: string(e.programHash), encryptedInputRef: string(e.encryptedInputRef) },
         }));
         this.#opened.add(request);
         return id;
       }
-      case 'escrowCommit':
-        return this.#existing(e.id).commit(string(e.caller), bytes(e.commitment), height);
+      case 'escrowCommit': {
+        const escrow = this.#existing(e.id);
+        escrow.commit(string(e.caller), bytes(e.commitment), height);
+        // Posted only now, so validators are assigned after the seller is bound.
+        if (escrow.work) escrow.taskId = this.engine.post({ ...escrow.work, amount: escrow.amount }, height).id;
+        return;
+      }
       case 'escrowReveal':
         return this.#existing(e.id).reveal(string(e.caller), bytes(e.result), bytes(e.salt), height);
       case 'register':
@@ -216,6 +232,17 @@ export class DevState {
         });
       default:
         throw new StateError('unknown operation');
+    }
+  }
+
+  /** Carry PoE verdicts and timeouts into escrows that wait for verification. */
+  #settle(): void {
+    for (const escrow of this.#escrows.values()) {
+      if (!escrow.taskId) continue;
+      const task = this.engine.get(escrow.taskId);
+      escrow.expire(this.#height);
+      escrow.settle(task);
+      task.settlement = escrow.state === 'paid' ? 'released' : escrow.state === 'refunded' ? 'refunded' : 'locked';
     }
   }
 
@@ -265,6 +292,7 @@ export class DevState {
       try {
         this.#picks = [...(entry.picks ?? [])];
         this.#apply(entry);
+        this.#settle();
         if (this.#picks.length) throw new StateError('unused validator choice');
       } catch {
         // No values in the message: entries hold results and amounts.

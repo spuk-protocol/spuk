@@ -17,6 +17,7 @@ function sha3(...fields: Buffer[]): Buffer {
 export const devCommitments: CommitmentScheme = {
   validator: (result, salt, validatorId) => sha3(result, salt, Buffer.from(validatorId)),
   seller: (result, salt) => sha3(result, salt),
+  canary: (answer, salt) => sha3(Buffer.from('spuk-canary'), answer, salt),
 };
 
 /** Local randomness, not a randomness beacon. Never use it in consensus code. */
