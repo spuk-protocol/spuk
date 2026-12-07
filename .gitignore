@@ -56,6 +56,15 @@
 !/backend/test/restart.test.ts
 !/backend/test/trade.test.ts
 
+!/backend/determinism/
+!/backend/determinism/run.py
+!/backend/determinism/programs.py
+!/backend/determinism/profile-bridge.mjs
+!/backend/determinism/wz/
+!/backend/determinism/wz/main.go
+!/backend/determinism/wz/go.mod
+!/backend/determinism/wz/go.sum
+
 !/sdk-python/
 !/sdk-python/requirements.txt
 !/sdk-python/spuk_sdk/
