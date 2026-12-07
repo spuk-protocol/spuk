@@ -5,12 +5,12 @@
 // Canaries are NOT indistinguishable from real tasks: the programs come from a
 // fixed list, and the inputs are uniformly random integers.
 //
-// shortcut: the secrets are kept in memory, so a canary still open at a restart is
-// never checked; store them sealed on disk before relying on slashing here.
+// The secrets are kept by DevState, so they last as long as the state does. A
+// canary that was drawn but not yet posted at a restart is dropped.
 
 import { randomBytes, randomInt } from 'node:crypto';
 import type { DevState } from './dev-state.ts';
-import type { CommitmentScheme, TaskExecutor } from './ports.ts';
+import type { TaskExecutor } from './ports.ts';
 import { checkProgram } from './wasm-profile.ts';
 
 const I32 = 0x7f;
@@ -21,7 +21,6 @@ const MAX_DELAY_TICKS = 5;
 
 export interface CanaryOptions {
   state: DevState;
-  scheme: CommitmentScheme;
   executor: TaskExecutor;
   content: {
     loadProgram: (programHash: string) => Promise<Buffer>;
@@ -39,7 +38,6 @@ export class DevCanaries {
   #programs: { programHash: string; parameters: number[] }[] = [];
   #seen: number;
   #due: { wait: number; amount: bigint }[] = [];
-  #open = new Map<string, { answer: Buffer; salt: Buffer }>();
   #running?: Promise<void>;
 
   constructor(options: CanaryOptions) {
@@ -69,12 +67,10 @@ export class DevCanaries {
   }
 
   async #tick(): Promise<void> {
-    const { state, scheme, perMille } = this.#options;
+    const { state, perMille } = this.#options;
     if (this.#programs.length === 0) throw new Error('no canary program has been admitted');
-    for (const [id, { answer, salt }] of this.#open) {
-      if (state.engine.get(id).status === 'open') continue;
-      state.openCanary(id, answer, salt);
-      this.#open.delete(id);
+    for (const [id, { answer, salt }] of state.unopenedCanaries()) {
+      if (state.engine.get(id).status !== 'open') state.openCanary(id, answer, salt);
     }
     const tasks = state.engine.tasks();
     for (; this.#seen < tasks.length; this.#seen++) {
@@ -88,9 +84,7 @@ export class DevCanaries {
         continue;
       }
       const { spec, answer } = await this.#answer(this.#programs[this.#random(this.#programs.length)]);
-      const salt = randomBytes(32);
-      const id = state.post({ ...spec, amount: due.amount }, scheme.canary(answer, salt));
-      this.#open.set(id, { answer, salt });
+      state.postCanary({ ...spec, amount: due.amount }, answer, randomBytes(32));
       this.#due.splice(this.#due.indexOf(due), 1); // only after success, so a failure is retried
     }
   }

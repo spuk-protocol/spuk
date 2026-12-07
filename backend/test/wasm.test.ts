@@ -14,6 +14,7 @@ import { DevCanaries } from '../src/dev-canary.ts';
 import { DevContentStore } from '../src/dev-content-store.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { DevState } from '../src/dev-state.ts';
+import type { Persistence } from '../src/dev-state.ts';
 import type { OpeningStore, StoredOpening } from '../src/opening-store.ts';
 import { SpukClient, ValidatorAgent } from '../src/sdk.ts';
 import { WasmtimeExecutor, programHashOf, wslPath } from '../src/wasm-executor.ts';
@@ -65,16 +66,16 @@ const runInNode = async (program: Buffer, ...args: number[]) => {
   return (instance.exports.run as (...a: number[]) => number)(...args);
 };
 
-const canaryState = () => new DevState({
+const canaryState = (persistence?: Persistence) => new DevState({
   scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) },
   windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'],
-});
+}, persistence);
 
 /** A stand-in that adds the two inputs, so these tests need no Wasmtime. */
 function canaries(state: DevState, perMille: number, fail = () => false) {
   const inputs = new Map<string, bigint[]>();
   return new DevCanaries({
-    state, scheme: devCommitments, perMille, random: () => 0,
+    state, perMille, random: () => 0,
     content: {
       loadProgram: async (hash) => (hash === 'constant' ? trapping : add),
       putInput: async (values) => {
@@ -137,6 +138,33 @@ test('canaries: rate zero posts none, and a failed run is tried again', async ()
   down = false;
   await generator.tick();
   assert.equal(state.engine.tasks().length, 2);
+});
+
+test('canaries: one still open at a restart is checked afterwards', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spuk-canary-state-'));
+  try {
+    const persistence = { path: join(root, 'state'), key: Buffer.alloc(32, 8) };
+    const before = canaryState(persistence);
+    const generator = canaries(before, 1000);
+    await generator.admit('sum');
+    before.post({ programHash: 'sum', encryptedInputRef: 'real', amount: 1n });
+    await generator.tick();
+    const [[id]] = before.unopenedCanaries();
+
+    const restored = canaryState(persistence);
+    const next = canaries(restored, 1000);
+    await next.admit('sum');
+    const lazy = Buffer.from('ok:0');
+    const salt = Buffer.alloc(32, 4);
+    for (const v of ['v1', 'v2']) restored.commit(id, v, devCommitments.validator(lazy, salt, v));
+    for (const v of ['v1', 'v2']) restored.reveal(id, v, lazy, salt);
+    await next.tick();
+    assert.equal(restored.engine.get(id).slashes.length, 2);
+    assert.deepEqual(restored.unopenedCanaries(), []);
+    assert.deepEqual(canaryState(persistence).unopenedCanaries(), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('the profile rejects what it does not allow', () => {
@@ -291,7 +319,7 @@ test('Wasmtime: a real program is admitted and its canary answer matches an hone
     const programHash = await content.putProgram(add);
     const run = new WasmtimeExecutor({ ...wasmtime!, fuel: 100_000, loadProgram: content.loadProgram, loadInput: content.loadInput });
     const state = canaryState();
-    const generator = new DevCanaries({ state, scheme: devCommitments, executor: run, content, perMille: 1000, random: () => 0 });
+    const generator = new DevCanaries({ state, executor: run, content, perMille: 1000, random: () => 0 });
     await generator.admit(programHash);
     state.post({ programHash, encryptedInputRef: await content.putInput([1n, 2n]), amount: 1n });
     await generator.tick();

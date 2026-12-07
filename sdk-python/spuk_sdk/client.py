@@ -64,6 +64,7 @@ class EscrowView:
     timeout_height: int
     state: str  # locked | committed | revealed | paid | refunded | expired
     result: bytes | None = field(default=None, repr=False)  # buyer only, after payment
+    task_id: str | None = None  # the task that verifies the work, once the seller has committed
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -150,8 +151,12 @@ class TradingAgent(_Signer):
 
     _id_field = "agentId"
 
-    def open_escrow(self, seller: str, amount: int, timeout_height: int) -> str:
+    def open_escrow(self, seller: str, amount: int, timeout_height: int,
+                    program_hash: str | None = None, encrypted_input_ref: str | None = None) -> str:
+        """Name both the program and the input to have validators verify the work before payment."""
+        work = {"programHash": program_hash, "encryptedInputRef": encrypted_input_ref}
         return self._signed("/escrows", {
+            **{key: value for key, value in work.items() if value is not None},
             "seller": seller, "amount": str(amount), "timeoutHeight": timeout_height,
             "height": self._client.height(),
             "nonce": secrets.token_hex(16),  # keeps two equal requests distinct
@@ -169,4 +174,4 @@ class TradingAgent(_Signer):
         view = self._signed(f"/escrows/{quote(escrow_id, safe='')}/view", {"height": self._client.height()})
         result = view.get("result")
         return EscrowView(view["id"], view["buyer"], view["seller"], int(view["amount"]), view["timeoutHeight"],
-                          view["state"], None if result is None else bytes.fromhex(result))
+                          view["state"], None if result is None else bytes.fromhex(result), view.get("taskId"))

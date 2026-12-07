@@ -102,6 +102,28 @@ class Api(unittest.TestCase):
             eve.view(escrow)
         self.assertEqual(caught.exception.status, 404)
 
+    def test_verified_work_is_paid_only_after_validators_agree(self):
+        alice, bob = self.trader("alice"), self.trader("bob")
+        escrow = alice.open_escrow("bob", 5, self.client.height() + 20, "program", "input")
+        self.assertIsNone(alice.view(escrow).task_id)
+        opening = bob.prepare(b"42")
+        bob.commit(escrow, opening)
+        bob.reveal(escrow, opening)
+        self.assertEqual((alice.view(escrow).state, alice.view(escrow).result), ("revealed", None))
+        task_id = alice.view(escrow).task_id
+        pair = [(agent, agent.prepare(b"42")) for agent, _ in self.assigned(task_id)]
+        for agent, own in pair:
+            agent.commit(task_id, own)
+        for agent, own in pair:
+            agent.reveal(task_id, own)
+        mine = alice.view(escrow)
+        self.assertEqual((mine.state, mine.result), ("paid", b"42"))
+
+    def test_half_named_work_is_refused(self):
+        with self.assertRaises(ApiError) as caught:
+            self.trader("alice").open_escrow("bob", 5, self.client.height() + 20, program_hash="program")
+        self.assertEqual(caught.exception.status, 400)
+
     def test_errors_loopback_only_and_secrets_stay_out_of_repr(self):
         with self.assertRaises(ApiError) as caught:
             self.validator("v1", signer="v2").assignments()

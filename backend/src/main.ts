@@ -66,7 +66,7 @@ const state = new DevState({
 if (process.env.SPUK_CANARY_PROGRAMS) {
   const content = new DevContentStore(env('SPUK_CONTENT_DIR'));
   const canaries = new DevCanaries({
-    state, scheme: devCommitments, executor: wasmtimeFromEnv(content), content,
+    state, executor: wasmtimeFromEnv(content), content,
     perMille: Number(env('SPUK_CANARY_PER_MILLE')),
   });
   for (const programHash of process.env.SPUK_CANARY_PROGRAMS.split(',')) await canaries.admit(programHash.trim());

@@ -68,6 +68,7 @@ export class DevState {
   #height = 0;
   #escrows = new Map<string, SealedEscrow>();
   #opened = new Set<string>(); // payloads of accepted escrow requests, against replay
+  #canaries = new Map<string, { answer: Buffer; salt: Buffer }>(); // secret until opened
   #scheme: CommitmentScheme;
   #selector: ValidatorSelector;
   #config: string;
@@ -120,6 +121,19 @@ export class DevState {
 
   post({ programHash, encryptedInputRef, amount }: TaskSpec, canary?: Buffer): string {
     return this.#run({ op: 'post', programHash, encryptedInputRef, amount: amount.toString(), canary: canary?.toString('hex') }) as string;
+  }
+
+  /** A canary whose secret is kept with the state, so it can be opened after a restart. */
+  postCanary({ programHash, encryptedInputRef, amount }: TaskSpec, answer: Buffer, salt: Buffer): string {
+    return this.#run({
+      op: 'canaryPost', programHash, encryptedInputRef, amount: amount.toString(),
+      answer: answer.toString('hex'), salt: salt.toString('hex'),
+    }) as string;
+  }
+
+  /** Canaries posted with postCanary that have not been opened. Never serve these. */
+  unopenedCanaries(): [string, { answer: Buffer; salt: Buffer }][] {
+    return [...this.#canaries].filter(([id]) => !this.engine.get(id).canaryOpened);
   }
 
   openCanary(taskId: string, answer: Buffer, salt: Buffer): void {
@@ -194,6 +208,14 @@ export class DevState {
         return this.engine.post({
           programHash: string(e.programHash), encryptedInputRef: string(e.encryptedInputRef), amount: BigInt(string(e.amount)),
         }, height, e.canary === undefined ? undefined : bytes(e.canary)).id;
+      case 'canaryPost': {
+        const secret = { answer: bytes(e.answer), salt: bytes(e.salt) };
+        const { id } = this.engine.post({
+          programHash: string(e.programHash), encryptedInputRef: string(e.encryptedInputRef), amount: BigInt(string(e.amount)),
+        }, height, this.#scheme.canary(secret.answer, secret.salt));
+        this.#canaries.set(id, secret);
+        return id;
+      }
       case 'canaryOpen':
         return this.engine.openCanary(string(e.taskId), bytes(e.answer), bytes(e.salt), height);
       case 'commit':
