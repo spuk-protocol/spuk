@@ -5,6 +5,7 @@
 
 import { mkdir, open, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { InvalidTaskError } from './config.ts';
 import { programHashOf } from './wasm-executor.ts';
 import { LIMITS } from './wasm-profile.ts';
 
@@ -28,9 +29,16 @@ export class DevContentStore {
   loadProgram = (programHash: string): Promise<Buffer> => this.#get(programHash, LIMITS.moduleBytes);
 
   loadInput = async (reference: string): Promise<bigint[]> => {
-    const values: unknown = JSON.parse((await this.#get(reference, MAX_INPUT_BYTES)).toString('utf8'));
+    // A missing or altered file is a host failure; bytes that match their name are the input.
+    const text = (await this.#get(reference, MAX_INPUT_BYTES)).toString('utf8');
+    let values: unknown;
+    try {
+      values = JSON.parse(text);
+    } catch {
+      throw new InvalidTaskError('input is not a list of integers');
+    }
     if (!Array.isArray(values) || !values.every((v) => typeof v === 'string' && /^-?\d{1,20}$/.test(v))) {
-      throw new Error('input is not a list of integers');
+      throw new InvalidTaskError('input is not a list of integers');
     }
     return values.map((v) => BigInt(v));
   };

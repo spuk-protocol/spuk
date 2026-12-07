@@ -3,6 +3,15 @@ export const PAIR_SIZE = 2;
 export const COMMITTEE_SIZE = 5;
 export const COMMITMENT_BYTES = 32;
 
+/**
+ * The result validators commit when the task itself cannot be run. Without it an
+ * honest validator would stay silent and be slashed for a fault of the poster.
+ */
+export const INVALID_TASK = Buffer.from('invalid-task');
+
+/** The program or input is unusable, the same for every validator. Not a host failure. */
+export class InvalidTaskError extends Error {}
+
 /** Timeouts in blocks. No value is settled, so there is no default. */
 export interface Windows {
   commitWindowBlocks: number;

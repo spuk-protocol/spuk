@@ -8,10 +8,12 @@
 //   - a committee without a majority is followed by one more committee of fresh
 //     validators; without a majority there either, the task fails and is refunded.
 //     Members of the first committee are slashed only for not revealing;
+//   - "invalid task" is matched and judged like any result; when it wins, the task
+//     fails and is refunded;
 //   - a canary task carries a commitment to its answer. Once the task has closed,
 //     opening it slashes every wrong answer, whatever the majority said.
 
-import { COMMITMENT_BYTES, COMMITTEE_SIZE, PAIR_SIZE, checkPositiveInteger } from './config.ts';
+import { COMMITMENT_BYTES, COMMITTEE_SIZE, INVALID_TASK, PAIR_SIZE, checkPositiveInteger } from './config.ts';
 import type { Windows } from './config.ts';
 import type { CommitmentScheme, ValidatorSelector } from './ports.ts';
 
@@ -187,7 +189,8 @@ export class PoeEngine {
       const [a, b] = task.pair.map((v) => task.reveals.get(v));
       if (a && b && a.equals(b)) {
         // Match: escrow pays the agent and both validators earn a fee.
-        Object.assign(task, { status: 'accepted', result: a, settlement: 'released', feeEligible: [...task.pair] });
+        this.#accept(task, a);
+        task.feeEligible = [...task.pair];
         return;
       }
       // Mismatch or no reveal goes to 5 fresh validators.
@@ -227,7 +230,12 @@ export class PoeEngine {
     if (winner === undefined) {
       Object.assign(task, { status: 'failed', settlement: 'refunded' });
     } else {
-      Object.assign(task, { status: 'accepted', result: Buffer.from(winner, 'hex'), settlement: 'released' });
+      this.#accept(task, Buffer.from(winner, 'hex'));
     }
+  }
+
+  #accept(task: Task, result: Buffer): void {
+    const invalid = result.equals(INVALID_TASK);
+    Object.assign(task, { status: invalid ? 'failed' : 'accepted', result, settlement: invalid ? 'refunded' : 'released' });
   }
 }

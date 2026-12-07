@@ -5,16 +5,17 @@
 //
 // Program interface used here: export "run", with i32 or i64 parameters and at most
 // one i32 or i64 result. The result bytes are "ok:<value>", "trap" or "out-of-fuel".
-// A host failure (crash, timeout, missing runtime) throws, so nothing is committed.
+// A program or input that cannot be run gives "invalid-task". A host failure
+// (crash, timeout, missing runtime or file) throws, so nothing is committed.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
-import { checkPositiveInteger } from './config.ts';
+import { INVALID_TASK, InvalidTaskError, checkPositiveInteger } from './config.ts';
 import type { TaskExecutor } from './ports.ts';
-import { checkProgram, limitCallDepth } from './wasm-profile.ts';
+import { ProfileError, checkProgram, limitCallDepth } from './wasm-profile.ts';
 
 export interface WasmtimeOptions {
   /** Command that starts Wasmtime 48, for example ['wasmtime'] or a wsl.exe prefix. */
@@ -69,19 +70,28 @@ export class WasmtimeExecutor implements TaskExecutor {
     this.#options = options;
   }
 
-  async execute({ programHash, encryptedInputRef }: { programHash: string; encryptedInputRef: string }): Promise<Buffer> {
+  async execute(task: { programHash: string; encryptedInputRef: string }): Promise<Buffer> {
+    try {
+      return await this.#execute(task);
+    } catch (error) {
+      if (error instanceof ProfileError || error instanceof InvalidTaskError) return Buffer.from(INVALID_TASK);
+      throw error;
+    }
+  }
+
+  async #execute({ programHash, encryptedInputRef }: { programHash: string; encryptedInputRef: string }): Promise<Buffer> {
     const { loadProgram, loadInput } = this.#options;
     const program = await loadProgram(programHash);
     if (programHashOf(program) !== programHash) throw new Error('program does not match its hash');
 
     const { exports, functions, types } = checkProgram(program);
     const entry = exports.find((e) => e.name === 'run' && e.kind === 0);
-    if (!entry) throw new Error('program does not export "run"');
+    if (!entry) throw new InvalidTaskError('program does not export "run"');
     const { params } = types[functions[entry.index]];
     const input = await loadInput(encryptedInputRef);
     const fits = (value: bigint, type: number) => BigInt.asIntN(type === 0x7f ? 32 : 64, value) === value;
     if (input.length !== params.length || !input.every((value, i) => fits(value, params[i]))) {
-      throw new Error('input does not match the program parameters');
+      throw new InvalidTaskError('input does not match the program parameters');
     }
 
     const directory = await mkdtemp(join(tmpdir(), 'spuk-task-'));

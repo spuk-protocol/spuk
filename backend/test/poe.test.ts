@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { INVALID_TASK } from '../src/config.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { PoeEngine, RuleError } from '../src/poe.ts';
 import type { ValidatorSelector } from '../src/ports.ts';
@@ -94,6 +95,23 @@ test('two committees without a majority fail the task', () => {
   assert.equal(task.status, 'failed');
   assert.equal(task.settlement, 'refunded');
   assert.deepEqual(task.slashes, [{ validator: 'v7', reason: 'no_reveal' }, { validator: 'v12', reason: 'no_reveal' }]);
+});
+
+test('validators who agree the task cannot be run are not slashed, and it is refunded', () => {
+  const { task, round } = setup();
+  round({ v1: INVALID_TASK, v2: INVALID_TASK }, 1);
+  assert.equal(task.status, 'failed');
+  assert.equal(task.settlement, 'refunded');
+  assert.deepEqual(task.slashes, []);
+  assert.deepEqual(task.feeEligible, ['v1', 'v2']);
+});
+
+test('a false claim that a task cannot be run loses to the committee', () => {
+  const { task, round } = setup();
+  round({ v1: INVALID_TASK, v2: R }, 1);
+  round({ v3: R, v4: R, v5: R, v6: R, v7: R }, 2);
+  assert.equal(task.status, 'accepted');
+  assert.deepEqual(task.slashes, [{ validator: 'v1', reason: 'losing_side' }]);
 });
 
 test('opening a canary slashes a pair that agreed on a wrong answer', () => {

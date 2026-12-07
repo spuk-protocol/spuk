@@ -301,10 +301,18 @@ test('Wasmtime: results, traps, fuel and depth become canonical bytes', { skip }
   assert.equal(await run(recurse, [BigInt(LIMITS.callDepth)]), 'trap');
 });
 
-test('Wasmtime: wrong program, wrong input or missing runtime produce no result', { skip }, async () => {
+test('a task that cannot be run gives one agreed result, without starting a runtime', async () => {
+  const run = async (program: Buffer, input: bigint[]) => (await new WasmtimeExecutor({
+    command: ['spuk-no-such-runtime'], fuel: 1, loadProgram: async () => program, loadInput: async () => input,
+  }).execute({ programHash: programHashOf(program), encryptedInputRef: 'in' })).toString();
+  assert.equal(await run(add, [1n]), 'invalid-task'); // too few inputs
+  assert.equal(await run(add, [1n, 2n ** 40n]), 'invalid-task'); // does not fit the type
+  assert.equal(await run(build({ params: [0x7d], results: [], code: [] }), []), 'invalid-task'); // outside the profile
+  assert.equal(await run(Buffer.from('not wasm'), []), 'invalid-task');
+});
+
+test('Wasmtime: a program that does not match or a missing runtime produce no result', { skip }, async () => {
   const task = { programHash: programHashOf(add), encryptedInputRef: 'in' };
-  await assert.rejects(executor([add], { in: [1n] }).execute(task), /input does not match/);
-  await assert.rejects(executor([add], { in: [1n, 2n ** 40n] }).execute(task), /input does not match/);
   await assert.rejects(executor([], { in: [1n, 2n] }).execute(task), /does not match its hash/);
   const broken = new WasmtimeExecutor({
     command: ['spuk-no-such-runtime'], fuel: 1, loadProgram: async () => add, loadInput: async () => [1n, 2n],
