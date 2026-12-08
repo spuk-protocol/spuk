@@ -70,9 +70,9 @@ export class Noir implements Pick<ProofVerifier, 'transfer'>, SettleVerifier {
     }
   }
 
-  transfer(s: { root: Buffer; nullifiers: Buffer[]; commitments: Buffer[] }, proof: Buffer): boolean {
+  transfer(s: { root: Buffer; nullifiers: Buffer[]; commitments: Buffer[]; context: Buffer }, proof: Buffer): boolean {
     if (s.nullifiers.length !== 2 || s.commitments.length !== 2) return false;
-    return this.#verify('transfer', publicInputs([s.root, ...s.nullifiers, ...s.commitments]), proof);
+    return this.#verify('transfer', publicInputs([s.root, ...s.nullifiers, ...s.commitments, s.context]), proof);
   }
 
   settle(s: { locked: Buffer; out: Buffer; refund: boolean }, proof: Buffer): boolean {

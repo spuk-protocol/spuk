@@ -17,7 +17,7 @@ import { escrowOwner, noteHasher, noteOf, nullifierOf, ownerOf } from '../src/no
 import { ShieldedNotes } from '../src/notes.ts';
 import { RuleError } from '../src/poe.ts';
 import { ShieldedWallet, SpukClient, WalletFile, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
-import { ShieldedEscrows, commitBytes } from '../src/shielded-escrow.ts';
+import { ShieldedEscrows, commitBytes, escrowTerms } from '../src/shielded-escrow.ts';
 
 const { SPUK_ZK_NARGO: nargo, SPUK_ZK_BB: bb, SPUK_ZK_WSL: distribution } = process.env;
 
@@ -37,7 +37,7 @@ test('shielded escrow: paid and refunded trades with real proofs, with no public
   const funds: Note = { value: 1000n, rho, secret: buyerSecret, index: notes.tree.append(noteOf(1000n, buyer, rho)) };
 
   /** Spend `note` into a locked note of `amount` and change for the same owner. */
-  async function lockProof(note: Note, amount: bigint, recipient: Buffer, change = note.value - amount) {
+  async function lockProof(note: Note, amount: bigint, recipient: Buffer, key: Buffer, timeout: number, change = note.value - amount) {
     const filler = { secret: randomBytes(32), rho: randomBytes(32) };
     const lockedRho = randomBytes(32);
     const changeRho = randomBytes(32);
@@ -48,7 +48,7 @@ test('shielded escrow: paid and refunded trades with real proofs, with no public
     const position = (index: number) => Array.from({ length: 16 }, (_, d) => Boolean((index >> d) & 1));
     const empty = Array.from({ length: 16 }, () => Buffer.alloc(32));
     const proof = await noir.prove('transfer', {
-      root, nullifiers, commitments,
+      root, nullifiers, commitments, context: escrowTerms(key, timeout),
       secret: [note.secret, filler.secret], value_in: [note.value, 0n], rho_in: [note.rho, filler.rho],
       bits: [position(note.index), position(0)], path: [notes.tree.path(note.index), empty],
       value_out: [amount, change], owner_out: [escrowOwner(owner, recipient), owner], rho_out: [lockedRho, changeRho],
@@ -73,13 +73,17 @@ test('shielded escrow: paid and refunded trades with real proofs, with no public
   const sellerKey = s.publicKey.export({ type: 'spki', format: 'der' });
 
   // Money cannot be made, and a note of someone else cannot be spent.
-  await assert.rejects(lockProof(funds, 30n, seller, 971n), /value is not conserved/);
-  await assert.rejects(lockProof({ ...funds, secret: sellerSecret }, 30n, seller), /input note is not in the tree/);
+  await assert.rejects(lockProof(funds, 30n, seller, sellerKey, 50, 971n), /value is not conserved/);
+  await assert.rejects(lockProof({ ...funds, secret: sellerSecret }, 30n, seller, sellerKey, 50), /input note is not in the tree/);
 
-  const first = await lockProof(funds, 30n, seller);
+  const first = await lockProof(funds, 30n, seller, sellerKey, 50);
   const bad = Buffer.from(first.transfer.proof);
   bad[100] ^= 1;
   assert.throws(() => ledger.open({ ...first.transfer, proof: bad }, sellerKey, 50, 1), RuleError);
+  // A copied proof is useless with another seller key or timeout.
+  const thief = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' });
+  assert.throws(() => ledger.open(first.transfer, thief, 50, 1), /invalid proof/);
+  assert.throws(() => ledger.open(first.transfer, sellerKey, 5000, 1), /invalid proof/);
   const id = ledger.open(first.transfer, sellerKey, 50, 1);
   assert.throws(() => ledger.open(first.transfer, sellerKey, 50, 1), RuleError); // double spend
 
@@ -113,8 +117,8 @@ test('shielded escrow: paid and refunded trades with real proofs, with no public
   // The seller really owns the payment: it can be spent, here into a trade that is refunded.
   const earned: Note = { value: 30n, rho: claim.rho, secret: sellerSecret, index: received };
   const other = ownerOf(randomBytes(32));
-  const second = await lockProof(earned, 30n, other);
   const refundKey = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' });
+  const second = await lockProof(earned, 30n, other, refundKey, 10);
   const id2 = ledger.open(second.transfer, refundKey, 10, 4);
   const refund = await settleProof(30n, seller, other, second.lockedRho, sellerSecret, true);
   assert.throws(() => ledger.refund(id2, refund.out, refund.proof, 10), RuleError); // not before the timeout

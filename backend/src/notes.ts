@@ -35,9 +35,10 @@ export class ShieldedNotes {
 
   /**
    * All or nothing: every check runs before any state changes. The first `held`
-   * commitments are proved but kept out of the tree, for an escrow to hold.
+   * commitments are proved but kept out of the tree, for an escrow to hold. The
+   * proof must have been made for `context`, which the ledger computes itself.
    */
-  apply({ root, nullifiers, commitments, proof }: Transfer, held = 0): void {
+  apply({ root, nullifiers, commitments, proof }: Transfer, held = 0, context: Buffer = Buffer.alloc(32)): void {
     if (nullifiers.length === 0) throw new RuleError('a transfer must spend a note');
     if ([...nullifiers, ...commitments].some((v) => v.length !== COMMITMENT_BYTES)) {
       throw new RuleError('nullifiers and commitments must be 256 bits');
@@ -48,7 +49,7 @@ export class ShieldedNotes {
     }
     if (this.tree.size + commitments.length > this.tree.capacity) throw new RuleError('tree is full');
     if (!this.tree.isRecentRoot(root, this.#rootHistory)) throw new RuleError('unknown root');
-    if (this.#verifier.transfer({ root, nullifiers, commitments }, proof) !== true) throw new RuleError('invalid proof');
+    if (this.#verifier.transfer({ root, nullifiers, commitments, context }, proof) !== true) throw new RuleError('invalid proof');
     for (const key of keys) this.#spent.add(key);
     for (const commitment of commitments.slice(held)) this.tree.append(commitment);
   }

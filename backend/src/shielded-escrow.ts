@@ -6,7 +6,7 @@
 // buyer is refunded only after the timeout, if nothing was revealed. The seller must
 // check the opening of the locked note, received off the ledger, before working.
 
-import { createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey, verify } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import { COMMITMENT_BYTES } from './config.ts';
 import { ShieldedNotes } from './notes.ts';
@@ -25,6 +25,19 @@ interface Escrow {
 
 /** What the seller signs to commit. */
 export const commitBytes = (id: string, commitment: Buffer) => Buffer.from(`spuk-escrow\n${id}\n${commitment.toString('hex')}`);
+
+/** What an escrow's transfer proof is made for: the seller key (DER) and the timeout. */
+export function escrowTerms(sellerKey: Buffer, timeoutHeight: number): Buffer {
+  const timeout = Buffer.alloc(8);
+  timeout.writeBigUInt64BE(BigInt(timeoutHeight));
+  const hash = createHash('sha3-256');
+  for (const field of [Buffer.from('spuk-escrow-terms'), sellerKey, timeout]) {
+    const length = Buffer.alloc(8);
+    length.writeBigUInt64BE(BigInt(field.length));
+    hash.update(length).update(field);
+  }
+  return hash.digest();
+}
 
 function ed25519Key(der: Buffer): KeyObject {
   try {
@@ -55,7 +68,7 @@ export class ShieldedEscrows {
     const key = ed25519Key(sellerKey);
     const locked = transfer.commitments[0];
     if (!locked || this.#locked.has(locked.toString('hex'))) throw new RuleError('locked note already used');
-    this.notes.apply(transfer, 1);
+    this.notes.apply(transfer, 1, escrowTerms(sellerKey, timeoutHeight));
     this.#locked.add(locked.toString('hex'));
     const id = `escrow-${this.#escrows.size + 1}`;
     this.#escrows.set(id, { locked: Buffer.from(locked), sellerKey: key, timeoutHeight, state: 'locked' });

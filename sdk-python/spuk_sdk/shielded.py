@@ -50,6 +50,12 @@ def escrow_owner(buyer: bytes, seller: bytes) -> bytes:
     return _hash(4, buyer, seller)
 
 
+def escrow_terms(seller_key: bytes, timeout_height: int) -> bytes:
+    """What an escrow's transfer proof is made for. Same as backend/src/shielded-escrow.ts."""
+    fields = (b"spuk-escrow-terms", seller_key, timeout_height.to_bytes(8, "big"))
+    return hashlib.sha3_256(b"".join(len(f).to_bytes(8, "big") + f for f in fields)).digest()
+
+
 def tree_path(leaves: list[bytes], index: int) -> tuple[bytes, list[bytes]]:
     """Return the root and the sibling hashes of one leaf. Same tree as backend/src/merkle.ts."""
     level, empty, siblings = list(leaves), bytes(32), []
@@ -249,8 +255,10 @@ class ShieldedWallet:
         owners = [escrow_owner(self.owner, seller), self.owner]
         nullifiers = [nullifier_of(self._secret, note.rho), nullifier_of(filler_secret, filler_rho)]
         commitments = [note_of(amount, owners[0], locked_rho), note_of(change.value, owners[1], change.rho)]
+        key = seller_key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
         proof = self._prover.prove("transfer", {
             "root": root, "nullifiers": nullifiers, "commitments": commitments,
+            "context": escrow_terms(key, timeout_height),
             "secret": [self._secret, filler_secret], "value_in": [note.value, 0], "rho_in": [note.rho, filler_rho],
             "bits": [[bool(index >> d & 1) for d in range(DEPTH)], [False] * DEPTH],
             "path": [path, [bytes(32)] * DEPTH],
@@ -262,7 +270,7 @@ class ShieldedWallet:
         escrow_id = self._client.request("/shielded/escrows", {
             "root": root.hex(), "proof": proof.hex(), "timeoutHeight": timeout_height,
             "nullifiers": [v.hex() for v in nullifiers], "commitments": [v.hex() for v in commitments],
-            "sellerKey": seller_key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo).hex(),
+            "sellerKey": key.hex(),
         })["id"]
         record["id"] = escrow_id
         for n in self._data["notes"]:

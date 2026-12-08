@@ -10,7 +10,7 @@ import type { Noir } from './noir.ts';
 import { escrowOwner, noteHasher, noteOf, nullifierOf, ownerOf } from './note.ts';
 import type { CommitmentScheme } from './ports.ts';
 import type { SpukClient } from './sdk.ts';
-import { commitBytes } from './shielded-escrow.ts';
+import { commitBytes, escrowTerms } from './shielded-escrow.ts';
 import type { LockedNote, Note, WalletData, WalletFile } from './wallet-file.ts';
 
 export type { LockedNote, Note } from './wallet-file.ts';
@@ -92,9 +92,11 @@ export class ShieldedWallet {
       nullifiers: [nullifierOf(this.#data.secret, note.rho), nullifierOf(filler.secret, filler.rho)],
       commitments: [noteOf(amount, owners[0], locked.rho), noteOf(change.value, owners[1], change.rho)],
     };
+    const sellerKeyBytes = sellerKey.export({ type: 'spki', format: 'der' });
     const bits = (i: number) => Array.from({ length: DEPTH }, (_, d) => Boolean((i >> d) & 1));
     const proof = await this.#prover.prove('transfer', {
       ...statement,
+      context: escrowTerms(sellerKeyBytes, timeoutHeight),
       secret: [this.#data.secret, filler.secret], value_in: [note.value, 0n], rho_in: [note.rho, filler.rho],
       bits: [bits(index), bits(0)], path: [tree.path(index), Array.from({ length: DEPTH }, () => Buffer.alloc(32))],
       value_out: [amount, change.value], owner_out: owners, rho_out: [locked.rho, change.rho],
@@ -106,7 +108,7 @@ export class ShieldedWallet {
       root: statement.root.toString('hex'), proof: proof.toString('hex'), timeoutHeight,
       nullifiers: statement.nullifiers.map((v) => v.toString('hex')),
       commitments: statement.commitments.map((v) => v.toString('hex')),
-      sellerKey: sellerKey.export({ type: 'spki', format: 'der' }).toString('hex'),
+      sellerKey: sellerKeyBytes.toString('hex'),
     });
     record.id = id;
     for (const n of this.#data.notes) if (n.rho.equals(note.rho)) n.spent = true;

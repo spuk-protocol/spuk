@@ -17,6 +17,9 @@ fn main(
     root: pub [u8; 32],
     nullifiers: pub [[u8; 32]; 2],
     commitments: pub [[u8; 32]; 2],
+    // Not constrained: a public input is bound into the proof, so a copied proof
+    // cannot be used with other escrow terms. Zero for a plain transfer.
+    context: pub [u8; 32],
     secret: [[u8; 32]; 2],
     value_in: [u64; 2],
     rho_in: [[u8; 32]; 2],

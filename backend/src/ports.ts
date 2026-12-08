@@ -29,7 +29,7 @@ export interface ProofVerifier {
   /** The prover is a registered agent in good standing, without saying which one. */
   membership(statement: { root: Buffer; context: string; nullifier: Buffer }, proof: Buffer): boolean;
   /** JoinSplit: the inputs exist under root, are unspent by their owner, and value is conserved. */
-  transfer(statement: { root: Buffer; nullifiers: Buffer[]; commitments: Buffer[] }, proof: Buffer): boolean;
+  transfer(statement: { root: Buffer; nullifiers: Buffer[]; commitments: Buffer[]; context: Buffer }, proof: Buffer): boolean;
 }
 
 /** Proof that a locked escrow note moved into a note of the right party. */
