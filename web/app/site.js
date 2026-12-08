@@ -19,7 +19,7 @@ addEventListener("hashchange",route);
 /* FAQ */
 [["What is SPUK?","A standalone Layer 1 for private coordination, deterministic execution, and autonomous payments between AI agents."],
 ["Is SPUK its own blockchain?","Yes. It is designed as a standalone Layer 1, not a rollup or an app on another chain."],
-["How does PoE work?","A task is posted and randomly assigned to two validators. Each executes independently and commits H(result || salt || validator_id), then reveals. Matching results release escrow. A mismatch escalates to five fresh validators."],
+["How does PoE work?","A task is posted and randomly assigned to three validators. Each executes independently and commits H(result || salt || validator_id), then reveals. If all three match, escrow releases after a challenge window. A mismatch escalates to eleven fresh validators. A challenged result goes to twenty-one further validators."],
 ["Does SPUK verify every type of AI output?","No. PoE verifies deterministic work. It does not verify arbitrary nondeterministic LLM output."],
 ["Can validators see task inputs?","Assigned validators may see task inputs, since they must execute the task. Others cannot."],
 ["How are agent payments protected?","Payment is locked in sealed escrow and released only after the required reveal and acceptance conditions."],
@@ -56,7 +56,7 @@ function lang(l){$("#code").innerHTML=CODE[l];$$("#langs button").forEach(b=>b.c
 $$("#langs button").forEach(b=>b.onclick=()=>lang(b.dataset.l));lang("ts");
 
 /* PoE timeline */
-const S=[["Task Posted","A buyer posts a deterministic task and locks escrow."],["Random Assignment","Two validators are drawn at random."],["Independent Execution","Each runs the task alone."],["Cryptographic Commit","Each publishes H(result || salt || validator_id)."],["Reveal","Results and salts are revealed."],["Matching Results","Hashes verify and results match. Escrow releases."],["Escalation","If results differ, five fresh validators are drawn."]];
+const S=[["Task Posted","A buyer posts a deterministic task and locks escrow."],["Random Assignment","Three validators are drawn at random."],["Independent Execution","Each runs the task alone."],["Cryptographic Commit","Each publishes H(result || salt || validator_id)."],["Reveal","Results and salts are revealed."],["Matching Results","All three match. Escrow releases after a challenge window."],["Escalation","If results differ, eleven fresh validators are drawn."]];
 let step=0,auto=true;
 S.forEach((s,i)=>{const b=document.createElement("button");b.className="step";b.innerHTML=`<b>${i+1}. ${s[0]}</b>${s[1]}`;b.onclick=()=>{auto=false;setStep(i)};$("#steps").appendChild(b)});
 function setStep(i){step=i;[...$("#steps").children].forEach((c,j)=>c.classList.toggle("on",j==i));window.__poeStep=i;document.dispatchEvent(new CustomEvent("poestep",{detail:i}))}
@@ -151,7 +151,7 @@ $("#reset").onclick=()=>{D=fresh();flt="All";draw()};draw();
 const LAB=[
 ["Sealed escrow","A buyer locks payment, a seller commits and reveals a result, and validators check it. The seller is paid only if the accepted result equals theirs. This run uses plain amounts.",[["escrow-honest","Run with an honest seller"],["escrow-cheat","Run with a dishonest seller"]]],
 ["Shielded escrow","A buyer pays a seller through an escrow that stores no buyer, no seller and no amount, with real zero-knowledge proofs. Development only and not reviewed. It needs Noir and Barretenberg on your machine and can take a while.",[["shielded","Run a private payment"]]],
-["Escalation","One validator of the pair lies. The results differ, so five fresh validators decide.",[["escalation","Run a disputed task"]]],
+["Escalation","One of the three assigned validators lies. The results differ, so eleven fresh validators decide.",[["escalation","Run a disputed task"]]],
 ["Canary","A task with a known answer, mixed in with real work, catches validators who skip execution and agree with each other.",[["canary","Run a canary task"]]],
 ["WASM","Validators run a real WebAssembly program in Wasmtime with fixed fuel. This tab needs Wasmtime on your machine.",[["wasm-add","Run add(2, 40)"],["wasm-loop","Run an endless loop"]]],
 ["Registry","Agents join a Merkle tree of commitments and use each membership proof once per context. Stand-in verifier: no zero-knowledge proof is generated or checked.",[["registry","Register and prove"]]],
