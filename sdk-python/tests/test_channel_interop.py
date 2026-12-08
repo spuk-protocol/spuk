@@ -8,21 +8,11 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.hashes import SHA256
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_der_public_key
 
 from spuk_sdk import Answer, Identity, Offer, accept_offer, complete_offer, create_offer
 
 AEADS = ("chacha20-poly1305", "aes-256-gcm")
-
-
-class TestCombiner:
-    """TEST ONLY combiner. tests/node_peer.mjs has the same one."""
-
-    def combine(self, x25519_secret, mlkem_secret, transcript):
-        okm = HKDF(SHA256(), 64, transcript, b"test").derive(x25519_secret + mlkem_secret)
-        return okm[:32], okm[32:]
 
 
 class NodePeer:
@@ -52,19 +42,17 @@ class ChannelInterop(unittest.TestCase):
 
     def python_initiates(self, aead):
         state = create_offer()
-        reply = self.node("accept", x25519=state.offer.x25519.hex(), mlkem=state.offer.mlkem.hex(), aead=aead,
-                          peer=self.mine)
-        answer = Answer(*(bytes.fromhex(reply[name]) for name in ("x25519", "ciphertext", "signature")))
-        session, confirmation = complete_offer(state, answer, TestCombiner(), aead, self.me)
+        reply = self.node("accept", key=state.offer.key.hex(), aead=aead, peer=self.mine)
+        answer = Answer(bytes.fromhex(reply["sealed"]), bytes.fromhex(reply["signature"]))
+        session, confirmation = complete_offer(state, answer, aead, self.me)
         self.assertEqual(self.node("confirm", confirmation=confirmation.hex()), {})
         return session
 
     def node_initiates(self, aead):
-        reply = self.node("offer")
-        offer = Offer(bytes.fromhex(reply["x25519"]), bytes.fromhex(reply["mlkem"]))
-        answer, confirm = accept_offer(offer, TestCombiner(), aead, self.me)
-        done = self.node("complete", x25519=answer.x25519.hex(), ciphertext=answer.ciphertext.hex(),
-                         signature=answer.signature.hex(), aead=aead, peer=self.mine)
+        offer = Offer(bytes.fromhex(self.node("offer")["key"]))
+        answer, confirm = accept_offer(offer, aead, self.me)
+        done = self.node("complete", sealed=answer.sealed.hex(), signature=answer.signature.hex(), aead=aead,
+                         peer=self.mine)
         return confirm(bytes.fromhex(done["confirmation"]))
 
     def test_both_directions_and_both_ciphers(self):
@@ -96,31 +84,26 @@ class ChannelInterop(unittest.TestCase):
 
     def test_an_impostor_is_refused_on_both_sides(self):
         impostor = Identity(Ed25519PrivateKey.generate(), self.me.peer)
-        reply = self.node("offer")
-        offer = Offer(bytes.fromhex(reply["x25519"]), bytes.fromhex(reply["mlkem"]))
-        answer, _ = accept_offer(offer, TestCombiner(), "aes-256-gcm", impostor)
-        self.assertIn("error", self.node("complete", x25519=answer.x25519.hex(), ciphertext=answer.ciphertext.hex(),
-                                         signature=answer.signature.hex(), aead="aes-256-gcm", peer=self.mine))
-        _, confirm = accept_offer(offer, TestCombiner(), "aes-256-gcm", self.me)
+        offer = Offer(bytes.fromhex(self.node("offer")["key"]))
+        answer, _ = accept_offer(offer, "aes-256-gcm", impostor)
+        self.assertIn("error", self.node("complete", sealed=answer.sealed.hex(), signature=answer.signature.hex(),
+                                         aead="aes-256-gcm", peer=self.mine))
+        _, confirm = accept_offer(offer, "aes-256-gcm", self.me)
         with self.assertRaises(ValueError):
             confirm(bytes(64))
         state = create_offer()
-        reply = self.node("accept", x25519=state.offer.x25519.hex(), mlkem=state.offer.mlkem.hex(),
-                          aead="aes-256-gcm", peer=self.mine)
-        changed = bytearray.fromhex(reply["ciphertext"])
+        reply = self.node("accept", key=state.offer.key.hex(), aead="aes-256-gcm", peer=self.mine)
+        changed = bytearray.fromhex(reply["sealed"])
         changed[0] ^= 1
-        forged = Answer(bytes.fromhex(reply["x25519"]), bytes(changed), bytes.fromhex(reply["signature"]))
+        forged = Answer(bytes(changed), bytes.fromhex(reply["signature"]))
         with self.assertRaises(ValueError):
-            complete_offer(state, forged, TestCombiner(), "aes-256-gcm", self.me)
+            complete_offer(state, forged, "aes-256-gcm", self.me)
 
-    def test_a_wrong_key_type_is_rejected(self):
-        offer = create_offer().offer
+    def test_a_malformed_public_key_is_rejected(self):
+        short = create_offer().offer.key[1:]
         with self.assertRaises(ValueError):
-            accept_offer(Offer(offer.mlkem, offer.mlkem), TestCombiner(), "aes-256-gcm", self.me)
-        with self.assertRaises(ValueError):
-            accept_offer(Offer(offer.x25519, offer.x25519), TestCombiner(), "aes-256-gcm", self.me)
-        self.assertIn("error", self.node("accept", x25519=offer.mlkem.hex(), mlkem=offer.mlkem.hex(),
-                                         aead="aes-256-gcm", peer=self.mine))
+            accept_offer(Offer(short), "aes-256-gcm", self.me)
+        self.assertIn("error", self.node("accept", key=short.hex(), aead="aes-256-gcm", peer=self.mine))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 // Shielded escrow with real proofs. Skipped unless SPUK_ZK_NARGO and
 // SPUK_ZK_BB name the programs (SPUK_ZK_WSL: the WSL distribution that runs them).
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -17,22 +17,13 @@ import { escrowOwner, noteHasher, noteOf, nullifierOf, ownerOf } from '../src/no
 import { ShieldedNotes } from '../src/notes.ts';
 import { RuleError } from '../src/poe.ts';
 import { ShieldedWallet, SpukClient, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
-import type { KeyCombiner } from '../src/sdk.ts';
 import { ShieldedEscrows, commitBytes } from '../src/shielded-escrow.ts';
 
 const { SPUK_ZK_NARGO: nargo, SPUK_ZK_BB: bb, SPUK_ZK_WSL: distribution } = process.env;
 
-// TEST ONLY combiner. The real construction is not settled.
-const combiner: KeyCombiner = {
-  combine({ x25519Secret, mlkemSecret, transcript }) {
-    const okm = Buffer.from(hkdfSync('sha256', Buffer.concat([x25519Secret, mlkemSecret]), transcript, 'test', 64));
-    return { initiatorToResponder: okm.subarray(0, 32), responderToInitiator: okm.subarray(32) };
-  },
-};
-
 interface Note { value: bigint; rho: Buffer; secret: Buffer; index: number }
 
-test('shielded escrow: paid and refunded trades with real proofs, with no public link', { skip: !nargo || !bb }, (t) => {
+test('shielded escrow: paid and refunded trades with real proofs, with no public link', { skip: !nargo || !bb }, async (t) => {
   const noir = new Noir(nargo!, bb!, distribution || undefined);
   t.after(() => noir.close());
   const notes = new ShieldedNotes(noteHasher, { transfer: (s, p) => noir.transfer(s, p), membership: () => false }, { depth: 16, rootHistory: 4 });
@@ -75,9 +66,9 @@ test('shielded escrow: paid and refunded trades with real proofs, with no public
 
   // Channel with one-time keys; the task, the price and the note opening travel on it.
   const [b, s] = [1, 2].map(() => generateKeyPairSync('ed25519'));
-  const offer = createOffer();
-  const accepted = acceptOffer(offer.offer, combiner, 'chacha20-poly1305', { key: s.privateKey, peer: b.publicKey });
-  const buyerSide = completeOffer(offer, accepted.answer, combiner, 'chacha20-poly1305', { key: b.privateKey, peer: s.publicKey });
+  const offer = await createOffer();
+  const accepted = await acceptOffer(offer.offer, 'chacha20-poly1305', { key: s.privateKey, peer: b.publicKey });
+  const buyerSide = await completeOffer(offer, accepted.answer, 'chacha20-poly1305', { key: b.privateKey, peer: s.publicKey });
   const sellerSide = accepted.confirm(buyerSide.confirmation);
   const sellerKey = s.publicKey.export({ type: 'spki', format: 'der' });
 

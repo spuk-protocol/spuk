@@ -10,7 +10,7 @@ This README is temporary.
 
 | Folder | What it holds |
 |---|---|
-| `backend/` | TypeScript on Node.js, no runtime dependencies: task lifecycle model (Proof of Entanglement) with dispute committees and known-answer canary tasks, sealed escrow that can wait for the verdict, agent registry and shielded note models, secure channel, local development API, agent SDK, validator process and a provisional WebAssembly task executor with determinism checks |
+| `backend/` | TypeScript on Node.js, one runtime dependency (`hpke`): task lifecycle model (Proof of Entanglement) with dispute committees and known-answer canary tasks, sealed escrow that can wait for the verdict, agent registry and shielded note models, an unreviewed shielded escrow with zero-knowledge proofs, secure channel, local development API, agent SDK, validator process and a provisional WebAssembly task executor with determinism checks |
 | `sdk-python/` | Python agent SDK for the local development API, with the same secure channel |
 
 Proof of Entanglement is the layer that decides whether agent work is valid and who gets paid. Block ordering is a separate matter and is not part of this code.

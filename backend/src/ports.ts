@@ -16,14 +16,6 @@ export interface ValidatorSelector {
   select(taskId: string, eligible: readonly string[], count: number): string[];
 }
 
-/** Turns the two shared secrets into channel keys. The construction is not settled. */
-export interface KeyCombiner {
-  combine(input: { x25519Secret: Buffer; mlkemSecret: Buffer; transcript: Buffer }): {
-    initiatorToResponder: Buffer;
-    responderToInitiator: Buffer;
-  };
-}
-
 /** Merkle tree hash. It must suit the proof system, which is not chosen. */
 export interface TreeHasher {
   /** Value of an unused leaf position. */

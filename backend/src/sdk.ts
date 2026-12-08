@@ -1,6 +1,6 @@
 // TypeScript agent SDK for the local development API, plus the secure channel.
-// It adds no protocol rule: the commitment scheme and the channel key combiner are
-// supplied by the caller because both are undecided.
+// It adds no protocol rule: the commitment scheme is supplied by the caller because
+// it is undecided.
 
 import { randomBytes, sign } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
@@ -9,7 +9,7 @@ import type { CommitmentScheme } from './ports.ts';
 
 export { Session, acceptOffer, completeOffer, createOffer } from './channel.ts';
 export type { Aead, Answer, Identity, Offer, OfferState } from './channel.ts';
-export type { CommitmentScheme, KeyCombiner } from './ports.ts';
+export type { CommitmentScheme } from './ports.ts';
 export { ShieldedWallet } from './wallet.ts';
 export type { LockedNote, Note } from './wallet.ts';
 

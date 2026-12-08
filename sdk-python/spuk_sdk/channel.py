@@ -1,44 +1,43 @@
-"""Agent-to-agent channel: hybrid X25519 and ML-KEM-768, then AEAD.
+"""Agent-to-agent channel: hybrid X25519 and ML-KEM-768 (X-Wing, "MLKEM768-X25519")
+inside HPKE, then AEAD. The initiator sends a one-time public key; the responder
+seals two fresh channel keys to it.
 
 Same wire format as backend/src/channel.ts. All primitives come from `cryptography`.
 
 Provisional: each side signs the handshake with its Ed25519 agent key and checks
-it against the peer key it already expects. Not reviewed, and the key combiner is
-not settled: no real data.
+it against the peer key it already expects. The handshake is not reviewed: no real
+data.
 """
 
+import secrets
 import threading
 from dataclasses import dataclass, field
-from typing import Callable, Literal, Protocol
+from typing import Callable, Literal
 
 from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hpke
 from cryptography.hazmat.primitives.asymmetric import ed25519, mlkem, x25519
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_der_public_key
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 # Both are supported; the choice between them is not settled.
 Aead = Literal["chacha20-poly1305", "aes-256-gcm"]
 _AEADS = {"chacha20-poly1305": ChaCha20Poly1305, "aes-256-gcm": AESGCM}
 
-
-class KeyCombiner(Protocol):
-    """Turns the two shared secrets into channel keys. The construction is not settled."""
-
-    def combine(self, x25519_secret: bytes, mlkem_secret: bytes, transcript: bytes) -> tuple[bytes, bytes]:
-        """Return (initiator_to_responder, responder_to_initiator), 32 bytes each."""
-        ...
+# This suite protects the channel keys only; messages use the agreed AEAD.
+_SUITE = hpke.Suite(hpke.KEM.MLKEM768_X25519, hpke.KDF.HKDF_SHA256, hpke.AEAD.CHACHA20_POLY1305)
+_INFO = b"spuk-dev-channel"
+_MLKEM_BYTES = 1184  # the public key is the ML-KEM-768 key, then the X25519 key
 
 
 @dataclass(frozen=True)
 class Offer:
-    x25519: bytes
-    mlkem: bytes
+    key: bytes
 
 
 @dataclass(frozen=True)
 class Answer:
-    x25519: bytes
-    ciphertext: bytes
+    sealed: bytes
     signature: bytes
 
 
@@ -53,8 +52,7 @@ class Identity:
 @dataclass(frozen=True)
 class OfferState:
     offer: Offer
-    x25519_key: x25519.X25519PrivateKey = field(repr=False)
-    mlkem_key: mlkem.MLKEM768PrivateKey = field(repr=False)
+    private_key: hpke.MLKEM768X25519PrivateKey = field(repr=False)
 
 
 class Session:
@@ -90,21 +88,14 @@ def _encode(key) -> bytes:
     return key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
 
 
-def _decode(der: bytes, kind: type):
-    key = load_der_public_key(der)
-    if not isinstance(key, kind):
-        raise ValueError(f"expected a {kind.__name__}")
-    return key
-
-
 # Length-prefixed so field boundaries are unambiguous.
 def _prefixed(*parts: bytes) -> bytes:
     return b"".join(len(part).to_bytes(4, "big") + part for part in parts)
 
 
 # The role stops one side's signature being echoed back; both identities are covered.
-def _signed_handshake(role: str, aead: Aead, transcript: bytes, initiator, responder) -> bytes:
-    return _prefixed(f"spuk-dev-channel\n{role}".encode(), aead.encode(), transcript,
+def _signed_handshake(role: str, aead: Aead, offer: Offer, sealed: bytes, initiator, responder) -> bytes:
+    return _prefixed(f"spuk-dev-channel\n{role}".encode(), aead.encode(), offer.key, sealed,
                      _encode(initiator), _encode(responder))
 
 
@@ -116,42 +107,38 @@ def _check(peer: ed25519.Ed25519PublicKey, signature: bytes, data: bytes) -> Non
 
 
 def create_offer() -> OfferState:
-    x_key = x25519.X25519PrivateKey.generate()
     m_key = mlkem.MLKEM768PrivateKey.generate()
-    offer = Offer(_encode(x_key.public_key()), _encode(m_key.public_key()))
-    return OfferState(offer, x_key, m_key)
-
-
-def accept_offer(offer: Offer, combiner: KeyCombiner, aead: Aead,
-                 me: Identity) -> tuple[Answer, Callable[[bytes], Session]]:
-    """Return the answer and confirm(confirmation), which gives the session once the initiator is proved."""
     x_key = x25519.X25519PrivateKey.generate()
-    x_secret = x_key.exchange(_decode(offer.x25519, x25519.X25519PublicKey))
-    m_secret, ciphertext = _decode(offer.mlkem, mlkem.MLKEM768PublicKey).encapsulate()
-    x_public = _encode(x_key.public_key())
-    transcript = _prefixed(offer.x25519, offer.mlkem, x_public, ciphertext)
-    to_responder, to_initiator = combiner.combine(x_secret, m_secret, transcript)
+    public = m_key.public_key().public_bytes_raw() + x_key.public_key().public_bytes_raw()
+    return OfferState(Offer(public), hpke.MLKEM768X25519PrivateKey(m_key, x_key))
+
+
+def accept_offer(offer: Offer, aead: Aead, me: Identity) -> tuple[Answer, Callable[[bytes], Session]]:
+    """Return the answer and confirm(confirmation), which gives the session once the initiator is proved."""
+    public = hpke.MLKEM768X25519PublicKey(
+        mlkem.MLKEM768PublicKey.from_public_bytes(offer.key[:_MLKEM_BYTES]),
+        x25519.X25519PublicKey.from_public_bytes(offer.key[_MLKEM_BYTES:]))
+    keys = secrets.token_bytes(64)  # initiator to responder, then back
+    sealed = _SUITE.encrypt(keys, public, _INFO)
 
     def signed(role: str) -> bytes:
-        return _signed_handshake(role, aead, transcript, me.peer, me.key.public_key())
+        return _signed_handshake(role, aead, offer, sealed, me.peer, me.key.public_key())
 
     def confirm(confirmation: bytes) -> Session:
         _check(me.peer, confirmation, signed("initiator"))
-        return Session(aead, to_initiator, to_responder)
+        return Session(aead, keys[32:], keys[:32])
 
-    return Answer(x_public, ciphertext, me.key.sign(signed("responder"))), confirm
+    return Answer(sealed, me.key.sign(signed("responder"))), confirm
 
 
-def complete_offer(state: OfferState, answer: Answer, combiner: KeyCombiner, aead: Aead,
-                   me: Identity) -> tuple[Session, bytes]:
+def complete_offer(state: OfferState, answer: Answer, aead: Aead, me: Identity) -> tuple[Session, bytes]:
     """Return the session and the confirmation to send to the responder before any message."""
-    transcript = _prefixed(state.offer.x25519, state.offer.mlkem, answer.x25519, answer.ciphertext)
 
     def signed(role: str) -> bytes:
-        return _signed_handshake(role, aead, transcript, me.key.public_key(), me.peer)
+        return _signed_handshake(role, aead, state.offer, answer.sealed, me.key.public_key(), me.peer)
 
     _check(me.peer, answer.signature, signed("responder"))
-    x_secret = state.x25519_key.exchange(_decode(answer.x25519, x25519.X25519PublicKey))
-    m_secret = state.mlkem_key.decapsulate(answer.ciphertext)
-    to_responder, to_initiator = combiner.combine(x_secret, m_secret, transcript)
-    return Session(aead, to_responder, to_initiator), me.key.sign(signed("initiator"))
+    keys = _SUITE.decrypt(answer.sealed, state.private_key, _INFO)
+    if len(keys) != 64:
+        raise ValueError("bad channel keys")
+    return Session(aead, keys[:32], keys[32:]), me.key.sign(signed("initiator"))

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, hkdfSync, sign } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
@@ -7,7 +7,6 @@ import { createApi, signedBytes } from '../src/api.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { DevState } from '../src/dev-state.ts';
 import { ApiError, SpukClient, TradingAgent, ValidatorAgent, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
-import type { KeyCombiner } from '../src/sdk.ts';
 
 const validators = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
 const keys = new Map([...validators, 'alice', 'bob', 'eve'].map((id) => [id, generateKeyPairSync('ed25519')]));
@@ -123,14 +122,6 @@ test('rejects bad terms, a replayed open request and a validator posing as an ag
     .openEscrow({ seller: 'bob', amount: 1n, timeoutHeight: height + 5 }), status(401));
 });
 
-// TEST ONLY combiner. The real construction is not settled.
-const combiner: KeyCombiner = {
-  combine({ x25519Secret, mlkemSecret, transcript }) {
-    const okm = Buffer.from(hkdfSync('sha256', Buffer.concat([x25519Secret, mlkemSecret]), transcript, 'test', 64));
-    return { initiatorToResponder: okm.subarray(0, 32), responderToInitiator: okm.subarray(32) };
-  },
-};
-
 test('two reference agents with one-task keys complete a paid task; the escrow never holds the plain result', async () => {
   // Fresh pseudonyms for this task only. The harness takes their public keys directly.
   const [b, s] = ['one-time-buyer', 'one-time-seller'].map((id) => {
@@ -139,9 +130,9 @@ test('two reference agents with one-task keys complete a paid task; the escrow n
     return { ...pair, trader: new TradingAgent(client, id, pair.privateKey, devCommitments) };
   });
 
-  const offer = createOffer();
-  const accepted = acceptOffer(offer.offer, combiner, 'chacha20-poly1305', { key: s.privateKey, peer: b.publicKey });
-  const buyer = completeOffer(offer, accepted.answer, combiner, 'chacha20-poly1305', { key: b.privateKey, peer: s.publicKey });
+  const offer = await createOffer();
+  const accepted = await acceptOffer(offer.offer, 'chacha20-poly1305', { key: s.privateKey, peer: b.publicKey });
+  const buyer = await completeOffer(offer, accepted.answer, 'chacha20-poly1305', { key: b.privateKey, peer: s.publicKey });
   const seller = accepted.confirm(buyer.confirmation);
   const task = seller.open(buyer.session.seal(Buffer.from('reverse: spuk'))).toString();
 
