@@ -12,6 +12,7 @@ export type { Aead, Answer, Identity, Offer, OfferState } from './channel.ts';
 export type { CommitmentScheme } from './ports.ts';
 export { ShieldedWallet } from './wallet.ts';
 export type { LockedNote, Note } from './wallet.ts';
+export { WalletFile } from './wallet-file.ts';
 
 export class ApiError extends Error {
   status: number;

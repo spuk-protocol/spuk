@@ -3,6 +3,8 @@
 
 import { createCipheriv, createDecipheriv, createSecretKey, randomBytes } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
+import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 export const SEAL_VERSION = 1;
 const NONCE = 12;
@@ -29,4 +31,22 @@ export function unseal(key: KeyObject, aad: string, file: Buffer): string {
   decipher.setAAD(Buffer.from(aad));
   decipher.setAuthTag(file.subarray(1 + NONCE, HEADER));
   return Buffer.concat([decipher.update(file.subarray(HEADER)), decipher.final()]).toString();
+}
+
+/** Flush to a temporary file, then rename: a crash leaves the old file or the new one. */
+export function replaceFile(path: string, data: Buffer): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
+  try {
+    const handle = openSync(temporary, 'wx', 0o600);
+    try {
+      writeFileSync(handle, data);
+      fsyncSync(handle);
+    } finally {
+      closeSync(handle);
+    }
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
 }

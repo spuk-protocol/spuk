@@ -145,7 +145,7 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
       if (kind === 'notes' && !id) return [200, { commitments: shielded.notes.tree.leaves().map(show) }];
       if (kind === 'escrows' && id && !action) {
         const v = shielded.view(id);
-        return [200, { id, state: v.state, timeoutHeight: v.timeoutHeight, locked: show(v.locked), commitment: show(v.commitment), result: show(v.result) }];
+        return [200, { id, state: v.state, timeoutHeight: v.timeoutHeight, locked: show(v.locked), sellerKey: show(v.sellerKey), commitment: show(v.commitment), result: show(v.result) }];
       }
       throw new HttpError(404, 'not found');
     }

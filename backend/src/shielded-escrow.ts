@@ -89,8 +89,8 @@ export class ShieldedEscrows {
 
   /** Everything here is public. */
   view(id: string) {
-    const { locked, timeoutHeight, state, commitment, result } = this.#in(id);
-    return { locked: Buffer.from(locked), timeoutHeight, state, commitment, result };
+    const { locked, sellerKey, timeoutHeight, state, commitment, result } = this.#in(id);
+    return { locked: Buffer.from(locked), sellerKey: sellerKey.export({ type: 'spki', format: 'der' }), timeoutHeight, state, commitment, result };
   }
 
   /** Returns the position of the new note in the tree. */

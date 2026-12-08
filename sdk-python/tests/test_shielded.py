@@ -12,12 +12,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from spuk_sdk import ApiError, SpukClient
 from spuk_sdk.dev import DevCommitments
-from spuk_sdk.shielded import Prover, ShieldedWallet
+from spuk_sdk.shielded import Prover, ShieldedWallet, WalletFile
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 NARGO, BB = os.environ.get("SPUK_ZK_NARGO"), os.environ.get("SPUK_ZK_BB")
@@ -28,6 +29,7 @@ class Shielded(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
         validators = Path(folder.name) / "validators.json"
         validators.write_text(json.dumps({f"v{i}": Ed25519PrivateKey.generate().public_key().public_bytes(
             Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode() for i in range(1, 8)}))
@@ -47,16 +49,32 @@ class Shielded(unittest.TestCase):
         self.addCleanup(self.prover.close)
 
     def test_paid_then_refunded(self):
-        buyer, seller = (ShieldedWallet(self.client, self.prover, DevCommitments()) for _ in range(2))
+        wallet_key = os.urandom(32)
+
+        def wallet(name, key=wallet_key):
+            return ShieldedWallet(self.client, self.prover, DevCommitments(), WalletFile(self.folder / name, key))
+
+        buyer, seller = wallet("buyer"), wallet("seller")
         key = Ed25519PrivateKey.generate()
         buyer.mint(7)  # another note first, so the spent one is not the first leaf
         locked, change = buyer.lock(buyer.mint(100), 40, seller.owner, key.public_key(), 50)
-        seller.check(locked)
+        with self.assertRaisesRegex(ValueError, "too close"):
+            seller.check(locked, key.public_key(), 51)
+        with self.assertRaisesRegex(ValueError, "not locked"):
+            seller.check(locked, Ed25519PrivateKey.generate().public_key(), 10)
+        seller.check(locked, key.public_key(), 10)
         salt = seller.commit(locked.id, b"ciphertext", key)
         with self.assertRaises(ApiError):
             seller.claim(locked)  # not revealed yet
         seller.reveal(locked.id, b"ciphertext", salt)
-        earned = seller.claim(locked)
+        owner, seller = seller.owner, wallet("seller")  # a restarted agent
+        self.assertEqual(seller.owner, owner)
+        earned = seller.claim(seller.escrows()[0])
+        seller, buyer = wallet("seller"), wallet("buyer")
+        self.assertEqual(seller.notes(), [earned])
+        self.assertIn(change, buyer.notes())
+        with self.assertRaises(InvalidTag):
+            wallet("buyer", os.urandom(32))
         self.assertEqual(buyer.view(locked.id)["state"], "paid")
 
         second, _ = seller.lock(earned, 40, buyer.owner, key.public_key(), 2)

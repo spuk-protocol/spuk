@@ -16,7 +16,7 @@ import type { Input } from '../src/noir.ts';
 import { escrowOwner, noteHasher, noteOf, nullifierOf, ownerOf } from '../src/note.ts';
 import { ShieldedNotes } from '../src/notes.ts';
 import { RuleError } from '../src/poe.ts';
-import { ShieldedWallet, SpukClient, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
+import { ShieldedWallet, SpukClient, WalletFile, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
 import { ShieldedEscrows, commitBytes } from '../src/shielded-escrow.ts';
 
 const { SPUK_ZK_NARGO: nargo, SPUK_ZK_BB: bb, SPUK_ZK_WSL: distribution } = process.env;
@@ -152,23 +152,50 @@ test('shielded escrow over the API: two wallets trade, and the state survives a 
     rmSync(folder, { recursive: true, force: true });
   });
   const client = new SpukClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
-  const [buyer, seller] = [1, 2].map(() => new ShieldedWallet(client, noir, devCommitments));
+  const walletKey = randomBytes(32);
+  const open = (name: string, using = client) =>
+    new ShieldedWallet(using, noir, devCommitments, new WalletFile(join(folder, name), walletKey));
+  let [buyer, seller] = ['buyer', 'seller'].map((name) => open(name));
   const sellerKeys = generateKeyPairSync('ed25519');
 
   const { locked, change } = await buyer.lock(await buyer.mint(100n), 40n, seller.owner, sellerKeys.publicKey, 50);
-  await assert.rejects(seller.check({ ...locked, value: 41n }), /not locked/);
-  await seller.check(locked);
+  const check = (opening = locked, key = sellerKeys.publicKey, blocks = 10) => seller.check(opening, key, blocks);
+  await assert.rejects(check({ ...locked, value: 41n }), /not locked/);
+  await assert.rejects(check(locked, generateKeyPairSync('ed25519').publicKey), /not locked/); // the buyer named another key
+  await assert.rejects(check(locked, sellerKeys.publicKey, 51), /too close/);
+  await check();
   const result = Buffer.from('ciphertext stands here');
   const salt = await seller.commit(locked.id, result, sellerKeys.privateKey);
   await assert.rejects(seller.claim(locked), /not accepted/); // not revealed yet
   await seller.reveal(locked.id, result, salt);
-  const earned = await seller.claim(locked);
+  // A restarted agent has the same identity and still knows the escrow.
+  const owner = seller.owner;
+  seller = open('seller');
+  assert.ok(seller.owner.equals(owner));
+  const [known] = await seller.escrows();
+  const earned = await seller.claim(known);
+  seller = open('seller');
+  assert.deepEqual(await seller.notes(), [earned]);
+  buyer = open('buyer');
+  assert.deepEqual(await buyer.notes(), [change]); // the spent note is not offered again
+  assert.throws(() => new ShieldedWallet(client, noir, devCommitments, new WalletFile(join(folder, 'buyer'), randomBytes(32))), /key is wrong/);
 
   // Both the payment and the change can be spent; the second trade is refunded.
   const second = await seller.lock(earned, 40n, buyer.owner, sellerKeys.publicKey, 2);
   await client.request('/dev/advance', { blocks: 3 });
   await seller.refund(second.locked);
-  await buyer.lock(change, 60n, seller.owner, sellerKeys.publicKey, 50);
+  // The answer is lost after the ledger accepted the escrow: nothing is lost with it.
+  const lossy = new SpukClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  const send = lossy.request.bind(lossy);
+  lossy.request = async <T>(path: string, body?: object): Promise<T> => {
+    const answer = await send<T>(path, body);
+    if (path === '/shielded/escrows') throw new Error('connection lost');
+    return answer;
+  };
+  await assert.rejects(open('buyer', lossy).lock(change, 25n, seller.owner, sellerKeys.publicKey, 50), /connection lost/);
+  buyer = open('buyer');
+  assert.deepEqual((await buyer.escrows()).map((e) => [e.id, e.value]), [['escrow-1', 40n], ['escrow-3', 25n]]);
+  assert.ok((await buyer.notes()).some((n) => n.value === 35n));
 
   // A malformed key is refused as a rule, not as a server fault.
   await assert.rejects(client.request('/shielded/escrows', {

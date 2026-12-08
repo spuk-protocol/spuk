@@ -39,6 +39,7 @@
 !/backend/src/worker.ts
 !/backend/src/main.ts
 !/backend/src/wallet.ts
+!/backend/src/wallet-file.ts
 !/backend/src/note.ts
 !/backend/src/noir.ts
 !/backend/src/shielded-escrow.ts

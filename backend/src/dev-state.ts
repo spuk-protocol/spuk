@@ -14,10 +14,8 @@
 // shortcut: every operation rewrites the whole file; use an append-only log with
 // checkpoints if the harness ever needs long histories.
 
-import { randomBytes } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { SealedEscrow } from './escrow.ts';
 import type { Work } from './escrow.ts';
 import { noteHasher } from './note.ts';
@@ -29,7 +27,7 @@ import type { CommitmentScheme, ProofVerifier, SettleVerifier, TreeHasher, Valid
 import { AgentRegistry } from './registry.ts';
 import type { RegistryOptions } from './registry.ts';
 import type { Windows } from './config.ts';
-import { seal, sealingKey, unseal } from './sealed.ts';
+import { replaceFile, seal, sealingKey, unseal } from './sealed.ts';
 import { ShieldedEscrows } from './shielded-escrow.ts';
 
 export interface DevStateConfig {
@@ -383,21 +381,7 @@ export class DevState {
 
   #write(): void {
     const { path, key } = this.#file!;
-    const sealed = seal(key, AAD, JSON.stringify({ config: this.#config, entries: this.#entries }));
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-    try {
-      const handle = openSync(temporary, 'wx', 0o600);
-      try {
-        writeFileSync(handle, sealed);
-        fsyncSync(handle);
-      } finally {
-        closeSync(handle);
-      }
-      renameSync(temporary, path);
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    replaceFile(path, seal(key, AAD, JSON.stringify({ config: this.#config, entries: this.#entries })));
   }
 }
 
