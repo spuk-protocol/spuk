@@ -198,6 +198,10 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
       if (typeof blocks !== 'number' || !Number.isSafeInteger(blocks) || blocks <= 0) throw new HttpError(400, 'blocks must be a positive integer');
       return [200, { height: state.advance(blocks) }];
     }
+    if (path === '/dev/challenge') {
+      state.challenge(text(body.taskId, 'taskId'));
+      return [200, { ok: true }];
+    }
     if (path === '/dev/mint') {
       if (!state.shielded) throw new HttpError(404, 'not found');
       return [201, { index: state.mint(hex(body.commitment, 'commitment')) }];

@@ -8,10 +8,10 @@ import { devCommitments } from '../src/dev-providers.ts';
 import { DevState } from '../src/dev-state.ts';
 import { ApiError, SpukClient, TradingAgent, ValidatorAgent, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
 
-const validators = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+const validators = Array.from({ length: 35 }, (_, i) => `v${i + 1}`);
 const keys = new Map([...validators, 'alice', 'bob', 'eve'].map((id) => [id, generateKeyPairSync('ed25519')]));
 const publicKeys = (ids: string[]) => new Map(ids.map((id) => [id, keys.get(id)!.publicKey]));
-const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: validators });
+const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 }, validators: validators });
 const agentKeys = publicKeys(['alice', 'bob', 'eve']);
 const server = createApi(state, publicKeys(validators), { agentKeys });
 let client: SpukClient;
@@ -57,7 +57,7 @@ test('an unrevealed escrow expires and stays that way', async () => {
   assert.equal((await alice.view(id)).state, 'expired');
 });
 
-/** Buyer and seller trade verified work; validators v1 and v2 answer. */
+/** Buyer and seller trade verified work; validators v1, v2 and v3 answer. */
 async function verified(sellerResult: Buffer, validatorResult: Buffer) {
   const [alice, bob] = ['alice', 'bob'].map(agent);
   const now = await client.height();
@@ -70,10 +70,12 @@ async function verified(sellerResult: Buffer, validatorResult: Buffer) {
   assert.equal((await alice.view(id)).state, 'revealed');
   assert.equal((await alice.view(id)).result, undefined); // not before the verdict
   assert.equal((await client.getTask(taskId)).settlement, 'locked');
-  const pair = ['v1', 'v2'].map((v) => new ValidatorAgent(client, v, keys.get(v)!.privateKey, devCommitments));
+  const pair = ['v1', 'v2', 'v3'].map((v) => new ValidatorAgent(client, v, keys.get(v)!.privateKey, devCommitments));
   const openings = pair.map((v) => v.prepare(validatorResult));
   for (const [i, v] of pair.entries()) await v.commit(taskId, openings[i]);
   for (const [i, v] of pair.entries()) await v.reveal(taskId, openings[i]);
+  assert.equal((await alice.view(id)).state, 'revealed'); // the result can still be challenged
+  await client.request('/dev/advance', { blocks: 6 });
   return { view: await alice.view(id), task: await client.getTask(taskId) };
 }
 

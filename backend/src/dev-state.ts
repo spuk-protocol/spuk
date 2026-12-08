@@ -98,7 +98,7 @@ export class DevState {
     }
     // A history means something else under other settings, so they must match.
     this.#config = JSON.stringify([
-      windows.commitWindowBlocks, windows.revealWindowBlocks, validators,
+      windows.commitWindowBlocks, windows.revealWindowBlocks, windows.challengeWindowBlocks, validators,
       pool ? [pool.options.depth, pool.options.rootHistory, pool.hasher.empty.toString('hex')] : null,
       // Appended only when used, so older state files still load.
       ...(shielded ? [[shielded.options.depth, shielded.options.rootHistory]] : []),
@@ -157,6 +157,11 @@ export class DevState {
 
   reveal(taskId: string, validator: string, result: Buffer, salt: Buffer): void {
     this.#run({ op: 'reveal', taskId, validator, result: result.toString('hex'), salt: salt.toString('hex') });
+  }
+
+  /** DEVELOPMENT ONLY: who may challenge a result, and with what bond, is not decided. */
+  challenge(taskId: string): void {
+    this.#run({ op: 'challenge', taskId });
   }
 
   openEscrow(request: string, { buyer, seller, amount, timeoutHeight, work }: EscrowTerms): string {
@@ -257,6 +262,8 @@ export class DevState {
         return this.engine.commit(string(e.taskId), string(e.validator), bytes(e.commitment), height);
       case 'reveal':
         return this.engine.reveal(string(e.taskId), string(e.validator), bytes(e.result), bytes(e.salt), height);
+      case 'challenge':
+        return this.engine.challenge(string(e.taskId), height);
       case 'escrowOpen': {
         const request = string(e.request);
         const timeoutHeight = integer(e.timeoutHeight);

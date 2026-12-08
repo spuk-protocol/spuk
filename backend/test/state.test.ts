@@ -24,7 +24,7 @@ let root: string;
 before(async () => { root = await mkdtemp(join(tmpdir(), 'spuk-state-')); });
 after(() => rm(root, { recursive: true, force: true }));
 
-const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+const ids = Array.from({ length: 35 }, (_, i) => `v${i + 1}`);
 const key = randomBytes(32);
 const salt = Buffer.alloc(32, 1);
 
@@ -40,7 +40,7 @@ const last: ValidatorSelector = { select: (_id, e, n) => e.slice(-n) };
 const forbidden: ValidatorSelector = { select: () => { throw new Error('asked again'); } };
 
 const config = (selector = first): DevStateConfig => ({
-  scheme: devCommitments, selector, validators: ids, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 },
+  scheme: devCommitments, selector, validators: ids, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 },
   pool: { hasher, verifier, options: { depth: 3, rootHistory: 4 } },
 });
 const open = (name: string, selector = forbidden, k = key) => new DevState(config(selector), { path: join(root, name), key: k });
@@ -52,13 +52,15 @@ const stateError = (pattern: RegExp) => (e: unknown) => e instanceof StateError 
 test('a task resumes mid-phase, and the stored validator choice survives', () => {
   const before = open('poe', last);
   const id = before.post(spec);
-  before.commit(id, 'v6', commitment('right', 'v6'));
+  before.commit(id, 'v33', commitment('right', 'v33'));
 
   const middle = open('poe', last);
-  assert.deepEqual(middle.engine.get(id).pair, ['v6', 'v7']);
-  middle.commit(id, 'v7', commitment('wrong', 'v7'));
-  middle.reveal(id, 'v6', Buffer.from('right'), salt);
-  middle.reveal(id, 'v7', Buffer.from('wrong'), salt); // mismatch: a committee is chosen
+  assert.deepEqual(middle.engine.get(id).quorum, ['v33', 'v34', 'v35']);
+  middle.commit(id, 'v34', commitment('right', 'v34'));
+  middle.commit(id, 'v35', commitment('wrong', 'v35'));
+  middle.reveal(id, 'v33', Buffer.from('right'), salt);
+  middle.reveal(id, 'v34', Buffer.from('right'), salt);
+  middle.reveal(id, 'v35', Buffer.from('wrong'), salt); // mismatch: a committee is chosen
   const committee = middle.engine.get(id).committee;
   for (const v of committee.slice(0, 4)) middle.commit(id, v, commitment('right', v));
 
@@ -76,6 +78,18 @@ test('height and timeouts are restored, including the choice made by a timeout',
   assert.equal(before.engine.get(id).round, 'committee');
   const restored = open('time');
   assert.equal(restored.height, 12);
+  assert.deepEqual(restored.engine.get(id), before.engine.get(id));
+});
+
+test('a challenge and the validators drawn for it survive a restart', () => {
+  const before = open('challenge', last);
+  const id = before.post(spec);
+  const quorum = before.engine.get(id).quorum;
+  for (const v of quorum) before.commit(id, v, commitment('right', v));
+  for (const v of quorum) before.reveal(id, v, Buffer.from('right'), salt);
+  before.challenge(id);
+  const restored = open('challenge');
+  assert.equal(restored.engine.get(id).challengers.length, 21);
   assert.deepEqual(restored.engine.get(id), before.engine.get(id));
 });
 
@@ -151,7 +165,7 @@ test('damaged files, wrong keys and other settings are refused and left untouche
   }
   await writeFile(path, good);
   assert.throws(() => open('damage', forbidden, randomBytes(32)), refused);
-  assert.throws(() => new DevState({ ...config(), windows: { commitWindowBlocks: 6, revealWindowBlocks: 5 } }, { path, key }),
+  assert.throws(() => new DevState({ ...config(), windows: { commitWindowBlocks: 6, revealWindowBlocks: 5, challengeWindowBlocks: 5 } }, { path, key }),
     stateError(/other settings/));
   assert.ok(open('damage'));
 });
@@ -240,7 +254,7 @@ test('the real server process is killed and restarted with its state', async () 
   const port = (probe.address() as AddressInfo).port;
   probe.close();
   const env = {
-    ...process.env, SPUK_DEV_PROVIDERS: '1', SPUK_COMMIT_WINDOW: '50', SPUK_REVEAL_WINDOW: '50', SPUK_PORT: String(port),
+    ...process.env, SPUK_DEV_PROVIDERS: '1', SPUK_COMMIT_WINDOW: '50', SPUK_REVEAL_WINDOW: '50', SPUK_CHALLENGE_WINDOW: '2', SPUK_PORT: String(port),
     SPUK_VALIDATORS: await keyFile('validators.json', ids), SPUK_AGENTS: await keyFile('agents.json', ['alice', 'bob']),
     SPUK_STATE_FILE: join(root, 'process-state'), SPUK_STATE_KEY: key.toString('hex'),
   };
@@ -272,6 +286,7 @@ test('the real server process is killed and restarted with its state', async () 
     await start();
     assert.equal(await client.height(), 3);
     for (const [i, v] of pair.entries()) await v.reveal(task, openings[i]);
+    await client.request('/dev/advance', { blocks: 3 });
     assert.equal((await client.getTask(task)).status, 'accepted');
     await trader('bob').reveal(escrow, sale);
     assert.equal((await trader('alice').view(escrow)).result?.toString(), 'goods');
@@ -291,9 +306,10 @@ test('verified escrow, canary and verdict survive a restart', () => {
   before.escrowReveal(escrow, 'bob', result, salt);
   const canary = before.post(spec, devCommitments.canary(result, salt));
   for (const id of [task, canary]) {
-    for (const v of ['v1', 'v2']) before.commit(id, v, commitment('right', v));
-    for (const v of ['v1', 'v2']) before.reveal(id, v, result, salt);
+    for (const v of ['v1', 'v2', 'v3']) before.commit(id, v, commitment('right', v));
+    for (const v of ['v1', 'v2', 'v3']) before.reveal(id, v, result, salt);
   }
+  before.advance(6); // both challenge windows close
   before.openCanary(canary, result, salt);
 
   const restored = open('verified');

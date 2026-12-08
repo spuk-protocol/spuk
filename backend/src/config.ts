@@ -1,6 +1,11 @@
-/** Sizes of the validator pair and of the committee that settles a dispute. */
-export const PAIR_SIZE = 2;
-export const COMMITTEE_SIZE = 5;
+/**
+ * Validators drawn per round: the first group, the committee that settles a
+ * disagreement, and the further group that judges a challenged result.
+ */
+export const QUORUM_SIZE = 3;
+export const COMMITTEE_SIZE = 11;
+export const CHALLENGE_SIZE = 21;
+export const MIN_VALIDATORS = QUORUM_SIZE + COMMITTEE_SIZE + CHALLENGE_SIZE;
 export const COMMITMENT_BYTES = 32;
 
 /**
@@ -22,6 +27,8 @@ export class DataUnavailableError extends Error {}
 export interface Windows {
   commitWindowBlocks: number;
   revealWindowBlocks: number;
+  /** How long a result can be challenged before it settles. */
+  challengeWindowBlocks: number;
 }
 
 export function checkPositiveInteger(value: number, name: string): number {

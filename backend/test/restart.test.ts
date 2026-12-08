@@ -17,10 +17,10 @@ import { SpukClient, ValidatorAgent } from '../src/sdk.ts';
 import { ValidatorWorker } from '../src/worker.ts';
 import type { StepReport } from '../src/worker.ts';
 
-const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+const ids = Array.from({ length: 35 }, (_, i) => `v${i + 1}`);
 const keys = new Map(ids.map((id) => [id, generateKeyPairSync('ed25519')]));
-// v1 and v2 are always the pair.
-const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 50, revealWindowBlocks: 50 }, validators: ids });
+// v1, v2 and v3 are always the first group.
+const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 50, revealWindowBlocks: 50, challengeWindowBlocks: 50 }, validators: ids });
 const { engine } = state;
 const server = createApi(state, new Map([...keys].map(([id, p]) => [id, p.publicKey])));
 const key = randomBytes(32);
@@ -51,9 +51,9 @@ const about = (r: StepReport, id: string) => ({
   failed: r.failed.find((f) => f.taskId === id)?.reason,
 });
 async function partnerCommits(id: string) {
-  const v2 = agent('v2');
-  const opening = v2.prepare(await devExecutor.execute({ programHash: 'p', encryptedInputRef: 'i' }));
-  await v2.commit(id, opening);
+  for (const partner of [agent('v2'), agent('v3')]) {
+    await partner.commit(id, partner.prepare(await devExecutor.execute({ programHash: 'p', encryptedInputRef: 'i' })));
+  }
 }
 const mustNotRun = { execute: async (): Promise<Buffer> => { throw new Error('executed again'); } };
 

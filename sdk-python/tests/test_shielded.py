@@ -32,11 +32,11 @@ class Shielded(unittest.TestCase):
         self.folder = Path(folder.name)
         validators = Path(folder.name) / "validators.json"
         validators.write_text(json.dumps({f"v{i}": Ed25519PrivateKey.generate().public_key().public_bytes(
-            Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode() for i in range(1, 8)}))
+            Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode() for i in range(1, 36)}))
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        env = {**os.environ, "SPUK_DEV_PROVIDERS": "1", "SPUK_COMMIT_WINDOW": "5", "SPUK_REVEAL_WINDOW": "5",
+        env = {**os.environ, "SPUK_DEV_PROVIDERS": "1", "SPUK_COMMIT_WINDOW": "5", "SPUK_REVEAL_WINDOW": "5", "SPUK_CHALLENGE_WINDOW": "5",
                "SPUK_PORT": str(port), "SPUK_VALIDATORS": str(validators)}
         server = subprocess.Popen([shutil.which("node"), "src/main.ts"], cwd=BACKEND, env=env,
                                   stdout=subprocess.PIPE, text=True)

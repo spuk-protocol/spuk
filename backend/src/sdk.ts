@@ -25,8 +25,8 @@ export class ApiError extends Error {
 export interface TaskView {
   id: string;
   status: 'open' | 'accepted' | 'failed';
-  round: 'pair' | 'committee';
-  phase: 'commit' | 'reveal';
+  round: 'quorum' | 'committee' | 'challenge';
+  phase: 'commit' | 'reveal' | 'window';
   deadline: number;
   settlement: 'locked' | 'released' | 'refunded';
   height: number;

@@ -16,7 +16,7 @@ from spuk_sdk import ApiError, SpukClient, TradingAgent, ValidatorAgent
 from spuk_sdk.dev import DevCommitments
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
-VALIDATORS = [f"v{i}" for i in range(1, 8)]
+VALIDATORS = [f"v{i}" for i in range(1, 36)]
 AGENTS = ["alice", "bob", "eve"]
 
 
@@ -37,6 +37,7 @@ class Api(unittest.TestCase):
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         env = {**os.environ, "SPUK_DEV_PROVIDERS": "1", "SPUK_COMMIT_WINDOW": "50", "SPUK_REVEAL_WINDOW": "50",
+               "SPUK_CHALLENGE_WINDOW": "2",
                "SPUK_PORT": str(port), "SPUK_VALIDATORS": public_keys("validators.json", VALIDATORS),
                "SPUK_AGENTS": public_keys("agents.json", AGENTS)}
         server = subprocess.Popen([shutil.which("node"), "src/main.ts"], cwd=BACKEND, env=env,
@@ -54,7 +55,7 @@ class Api(unittest.TestCase):
         return TradingAgent(self.client, name, self.keys[name], DevCommitments())
 
     def assigned(self, task_id):
-        """The pair is chosen at random, so ask every validator."""
+        """The validators are chosen at random, so ask every one."""
         found = []
         for name in VALIDATORS:
             agent = self.validator(name)
@@ -64,7 +65,7 @@ class Api(unittest.TestCase):
     def test_post_commit_reveal_and_payment(self):
         task_id = self.client.post_task("program", "input", 10**20)
         pair = self.assigned(task_id)
-        self.assertEqual(len(pair), 2)
+        self.assertEqual(len(pair), 3)
         self.assertEqual(pair[0][1].program_hash, "program")
         self.assertEqual(pair[0][1].encrypted_input_ref, "input")
         openings = [(agent, agent.prepare(b"42")) for agent, _ in pair]
@@ -73,13 +74,15 @@ class Api(unittest.TestCase):
         self.assertTrue(all(a.committed and a.phase == "reveal" for _, a in self.assigned(task_id)))
         for agent, opening in openings:
             agent.reveal(task_id, opening)
+        self.assertEqual(self.client.get_task(task_id).phase, "window")
+        self.client.request("/dev/advance", {"blocks": 3})
         view = self.client.get_task(task_id)
         self.assertEqual((view.status, view.settlement), ("accepted", "released"))
 
     def test_wrong_opening_is_refused_and_disagreement_goes_to_committee(self):
         task_id = self.client.post_task("program", "input", 1)
         pair = [agent for agent, _ in self.assigned(task_id)]
-        openings = [pair[0].prepare(b"right"), pair[1].prepare(b"wrong")]
+        openings = [pair[0].prepare(b"right"), pair[1].prepare(b"wrong"), pair[2].prepare(b"right")]
         for agent, opening in zip(pair, openings):
             agent.commit(task_id, opening)
         with self.assertRaises(ApiError) as caught:
@@ -116,6 +119,7 @@ class Api(unittest.TestCase):
             agent.commit(task_id, own)
         for agent, own in pair:
             agent.reveal(task_id, own)
+        self.client.request("/dev/advance", {"blocks": 3})
         mine = alice.view(escrow)
         self.assertEqual((mine.state, mine.result), ("paid", b"42"))
 

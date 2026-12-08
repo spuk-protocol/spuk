@@ -68,7 +68,7 @@ const runInNode = async (program: Buffer, ...args: number[]) => {
 
 const canaryState = (persistence?: Persistence) => new DevState({
   scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) },
-  windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'],
+  windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 }, validators: Array.from({ length: 35 }, (_, i) => `v${i + 1}`),
 }, persistence);
 
 /** A stand-in that adds the two inputs, so these tests need no Wasmtime. */
@@ -114,10 +114,11 @@ test('canaries: one is posted for a real task, and a wrong pair is slashed when 
 
   const salt = Buffer.alloc(32, 4);
   const lazy = Buffer.from('ok:0');
-  for (const v of ['v1', 'v2']) state.commit(canary.id, v, devCommitments.validator(lazy, salt, v));
-  for (const v of ['v1', 'v2']) state.reveal(canary.id, v, lazy, salt);
+  for (const v of ['v1', 'v2', 'v3']) state.commit(canary.id, v, devCommitments.validator(lazy, salt, v));
+  for (const v of ['v1', 'v2', 'v3']) state.reveal(canary.id, v, lazy, salt);
+  state.advance(6);
   await generator.tick();
-  assert.deepEqual(state.engine.get(canary.id).slashes.map((s) => s.reason), ['wrong_canary', 'wrong_canary']);
+  assert.deepEqual(state.engine.get(canary.id).slashes.map((s) => s.reason), ['wrong_canary', 'wrong_canary', 'wrong_canary']);
 });
 
 test('canaries: rate zero posts none, and a failed run is tried again', async () => {
@@ -156,10 +157,11 @@ test('canaries: one still open at a restart is checked afterwards', async () => 
     await next.admit('sum');
     const lazy = Buffer.from('ok:0');
     const salt = Buffer.alloc(32, 4);
-    for (const v of ['v1', 'v2']) restored.commit(id, v, devCommitments.validator(lazy, salt, v));
-    for (const v of ['v1', 'v2']) restored.reveal(id, v, lazy, salt);
+    for (const v of ['v1', 'v2', 'v3']) restored.commit(id, v, devCommitments.validator(lazy, salt, v));
+    for (const v of ['v1', 'v2', 'v3']) restored.reveal(id, v, lazy, salt);
+    restored.advance(6);
     await next.tick();
-    assert.equal(restored.engine.get(id).slashes.length, 2);
+    assert.equal(restored.engine.get(id).slashes.length, 3);
     assert.deepEqual(restored.unopenedCanaries(), []);
     assert.deepEqual(canaryState(persistence).unopenedCanaries(), []);
   } finally {
@@ -361,8 +363,9 @@ test('Wasmtime: a real program is admitted and its canary answer matches an hone
     const canary = state.engine.tasks()[1];
     const answer = await run.execute(canary);
     const salt = Buffer.alloc(32, 5);
-    for (const v of ['v1', 'v2']) state.commit(canary.id, v, devCommitments.validator(answer, salt, v));
-    for (const v of ['v1', 'v2']) state.reveal(canary.id, v, answer, salt);
+    for (const v of ['v1', 'v2', 'v3']) state.commit(canary.id, v, devCommitments.validator(answer, salt, v));
+    for (const v of ['v1', 'v2', 'v3']) state.reveal(canary.id, v, answer, salt);
+    state.advance(6);
     await generator.tick();
     assert.equal(state.engine.get(canary.id).canaryOpened, true);
     assert.deepEqual(state.engine.get(canary.id).slashes, []);
@@ -371,12 +374,12 @@ test('Wasmtime: a real program is admitted and its canary answer matches an hone
   }
 });
 
-test('Wasmtime: two workers execute a real program and the task is accepted', { skip }, async () => {
-  const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+test('Wasmtime: three workers execute a real program and the task is accepted', { skip }, async () => {
+  const ids = Array.from({ length: 35 }, (_, i) => `v${i + 1}`);
   const keys = new Map(ids.map((id) => [id, generateKeyPairSync('ed25519')]));
   const state = new DevState({
     scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) },
-    windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: ids,
+    windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 }, validators: ids,
   });
   const server = createApi(state, new Map([...keys].map(([id, p]) => [id, p.publicKey])));
   server.listen(0, '127.0.0.1');
@@ -392,22 +395,23 @@ test('Wasmtime: two workers execute a real program and the task is accepted', { 
         remove: async (id: string) => { map.delete(id); },
       } satisfies OpeningStore;
     };
-    const workers = ['v1', 'v2'].map(
+    const workers = ['v1', 'v2', 'v3'].map(
       (id) => new ValidatorWorker(new ValidatorAgent(client, id, keys.get(id)!.privateKey, devCommitments), run, records()),
     );
     const id = await client.postTask({ programHash: programHashOf(add), encryptedInputRef: 'input-1', amount: 5n });
     for (let step = 0; step < 2; step++) for (const worker of workers) assert.deepEqual((await worker.step()).failed, []);
+    await client.request('/dev/advance', { blocks: 6 });
     assert.equal((await client.getTask(id)).status, 'accepted');
   } finally {
     server.close();
   }
 });
 
-test('Wasmtime: two validator processes run a stored program and the task is accepted', { skip }, async () => {
-  const keys = new Map(['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'].map((id) => [id, generateKeyPairSync('ed25519')]));
+test('Wasmtime: three validator processes run a stored program and the task is accepted', { skip }, async () => {
+  const keys = new Map(Array.from({ length: 35 }, (_, i) => `v${i + 1}`).map((id) => [id, generateKeyPairSync('ed25519')]));
   const state = new DevState({
     scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) },
-    windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: [...keys.keys()],
+    windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 }, validators: [...keys.keys()],
   });
   const server = createApi(state, new Map([...keys].map(([id, p]) => [id, p.publicKey])));
   server.listen(0, '127.0.0.1');
@@ -435,7 +439,8 @@ test('Wasmtime: two validator processes run a stored program and the task is acc
       const report = JSON.parse((await promisify(execFile)(process.execPath, [main, '--once'], { env })).stdout) as StepReport;
       assert.deepEqual(report.failed, []);
     };
-    for (const validator of ['v1', 'v2', 'v1', 'v2']) await step(validator);
+    for (const validator of ['v1', 'v2', 'v3', 'v1', 'v2', 'v3']) await step(validator);
+    await client.request('/dev/advance', { blocks: 6 });
     assert.equal((await client.getTask(id)).status, 'accepted');
   } finally {
     server.close();

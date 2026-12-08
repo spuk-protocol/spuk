@@ -8,9 +8,9 @@ import { createApi, signedBytes } from '../src/api.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { DevState } from '../src/dev-state.ts';
 
-const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+const ids = Array.from({ length: 35 }, (_, i) => `v${i + 1}`);
 const pairs = new Map(ids.map((id) => [id, generateKeyPairSync('ed25519')]));
-const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: ids });
+const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 }, validators: ids });
 const server = createApi(state, new Map([...pairs].map(([id, p]) => [id, p.publicKey])));
 let base = '';
 
@@ -31,7 +31,7 @@ function signed(path: string, data: object, signer: string) {
   return post(path, { payload, signature: sign(null, signedBytes(path, payload), pairs.get(signer)!.privateKey).toString('hex') });
 }
 
-test('a matching pair completes a task over HTTP without exposing partners, result or amount', async () => {
+test('three matching results complete a task over HTTP without exposing partners, result or amount', async () => {
   const created = await post('/tasks', { programHash: 'p', encryptedInputRef: 'i', amount: '100' });
   assert.equal(created.status, 201);
   const path = `/tasks/${created.body.id}`;
@@ -40,15 +40,18 @@ test('a matching pair completes a task over HTTP without exposing partners, resu
 
   const result = Buffer.from('42');
   const salt = Buffer.alloc(32, 3);
-  for (const v of ['v1', 'v2']) {
+  for (const v of ['v1', 'v2', 'v3']) {
     const commitment = devCommitments.validator(result, salt, v).toString('hex');
     assert.equal((await signed(`${path}/commit`, { validatorId: v, commitment }, v)).status, 200);
   }
-  for (const v of ['v1', 'v2']) {
+  for (const v of ['v1', 'v2', 'v3']) {
     const opening = { validatorId: v, result: result.toString('hex'), salt: salt.toString('hex') };
     assert.equal((await signed(`${path}/reveal`, opening, v)).status, 200);
   }
-  const view = (await (await fetch(base + path)).json()) as Record<string, unknown>;
+  const get = async () => (await (await fetch(base + path)).json()) as Record<string, unknown>;
+  assert.equal((await get()).phase, 'window');
+  assert.equal((await post('/dev/advance', { blocks: 6 })).status, 200);
+  const view = await get();
   assert.equal(view.status, 'accepted');
   assert.deepEqual(Object.keys(view).sort(), ['deadline', 'height', 'id', 'phase', 'round', 'settlement', 'status']);
 });
@@ -62,11 +65,23 @@ test('rejects forged, unsigned-for-path, stale and malformed requests', async ()
   const elsewhere = sign(null, signedBytes('/tasks/task-1/commit', payload), pairs.get('v1')!.privateKey).toString('hex');
   assert.equal((await post(path, { payload, signature: elsewhere })).status, 401);
   assert.equal((await signed('/assignments', { validatorId: 'v1', height: 99 }, 'v1')).status, 401);
-  assert.equal((await signed(path, { validatorId: 'v3', commitment: '00'.repeat(32) }, 'v3')).status, 409);
+  assert.equal((await signed(path, { validatorId: 'v4', commitment: '00'.repeat(32) }, 'v4')).status, 409);
   assert.equal((await post('/tasks', {}, 'text/plain')).status, 415);
   assert.equal((await post('/tasks', { programHash: 'p', encryptedInputRef: 'i', amount: '-1' })).status, 400);
   assert.equal((await post('/tasks', 'x'.repeat(70_000))).status, 413);
   assert.equal((await post('/dev/advance', { blocks: 0 })).status, 400);
+});
+
+test('the development route challenges a standing result, once', async () => {
+  const { body } = await post('/tasks', { programHash: 'p', encryptedInputRef: 'i', amount: '1' });
+  const salt = Buffer.alloc(32, 3);
+  const result = Buffer.from('42');
+  assert.equal((await post('/dev/challenge', { taskId: body.id })).status, 409); // no result yet
+  for (const v of ['v1', 'v2', 'v3']) state.commit(body.id, v, devCommitments.validator(result, salt, v));
+  for (const v of ['v1', 'v2', 'v3']) state.reveal(body.id, v, result, salt);
+  assert.equal((await post('/dev/challenge', { taskId: body.id })).status, 200);
+  assert.equal(state.engine.get(body.id).challengers.length, 21);
+  assert.equal((await post('/dev/challenge', { taskId: body.id })).status, 409);
 });
 
 test('refuses a foreign Host header', async () => {

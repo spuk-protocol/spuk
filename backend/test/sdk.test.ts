@@ -10,9 +10,9 @@ import { ApiError, SpukClient, ValidatorAgent, acceptOffer, completeOffer, creat
 import type { OpeningStore, StoredOpening } from '../src/opening-store.ts';
 import { ValidatorWorker } from '../src/worker.ts';
 
-const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+const ids = Array.from({ length: 35 }, (_, i) => `v${i + 1}`);
 const keys = new Map(ids.map((id) => [id, generateKeyPairSync('ed25519')]));
-const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: ids });
+const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 }, validators: ids });
 const { engine } = state;
 const server = createApi(state, new Map([...keys].map(([id, p]) => [id, p.publicKey])));
 let client: SpukClient;
@@ -53,22 +53,24 @@ test('agents agree terms over a channel, post a task, and validators complete it
   const id = await client.postTask({ programHash: 'program', encryptedInputRef: 'input', amount: 100n });
   const list = workers(() => '42');
   const commits = await stepAll(list);
-  assert.deepEqual(commits.flatMap((r) => r.committed), [id, id]); // only the assigned pair
+  assert.deepEqual(commits.flatMap((r) => r.committed), [id, id, id]); // only the assigned validators
   await stepAll(list);
+  await client.request('/dev/advance', { blocks: 6 });
   const view = await client.getTask(id);
   assert.equal(view.status, 'accepted');
   assert.equal(view.settlement, 'released');
 });
 
-test('a disagreeing pair goes to the committee, which decides', async () => {
+test('a disagreement goes to the committee, which decides', async () => {
   const id = await client.postTask({ programHash: 'program', encryptedInputRef: 'input', amount: 1n });
   const list = workers((v) => (v === 'v2' ? 'wrong' : 'right'));
-  await stepAll(list); // pair commits
-  await stepAll(list); // pair reveals, committee is chosen
+  await stepAll(list); // first group commits
+  await stepAll(list); // first group reveals, committee is chosen
   assert.equal((await client.getTask(id)).round, 'committee');
   await stepAll(list); // anyone not yet committed does so
   await stepAll(list);
   await stepAll(list);
+  await client.request('/dev/advance', { blocks: 6 });
   assert.equal((await client.getTask(id)).status, 'accepted');
   assert.deepEqual(engine.get(id).slashes, [{ validator: 'v2', reason: 'losing_side' }]);
 });
@@ -85,7 +87,7 @@ test('an assigned validator gets the task references, with fresh salts per openi
   const mine = (await agent('v1').assignments()).find((a) => a.id === id);
   assert.equal(mine?.programHash, 'prog-x');
   assert.equal(mine?.encryptedInputRef, 'input-x');
-  assert.deepEqual(await agent('v7').assignments().then((list) => list.filter((a) => a.id === id)), []);
+  assert.deepEqual(await agent('v4').assignments().then((list) => list.filter((a) => a.id === id)), []);
   assert.notDeepEqual(agent('v1').prepare(Buffer.from('r')).salt, agent('v1').prepare(Buffer.from('r')).salt);
 });
 

@@ -29,8 +29,8 @@ class ApiError(Exception):
 class TaskView:
     id: str
     status: str  # open | accepted | failed
-    round: str  # pair | committee
-    phase: str  # commit | reveal
+    round: str  # quorum | committee | challenge
+    phase: str  # commit | reveal | window
     deadline: int
     settlement: str  # locked | released | refunded
     height: int

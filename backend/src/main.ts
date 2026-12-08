@@ -70,6 +70,7 @@ const state = new DevState({
   windows: {
     commitWindowBlocks: checkPositiveInteger(Number(env('SPUK_COMMIT_WINDOW')), 'SPUK_COMMIT_WINDOW'),
     revealWindowBlocks: checkPositiveInteger(Number(env('SPUK_REVEAL_WINDOW')), 'SPUK_REVEAL_WINDOW'),
+    challengeWindowBlocks: checkPositiveInteger(Number(env('SPUK_CHALLENGE_WINDOW')), 'SPUK_CHALLENGE_WINDOW'),
   },
   validators: [...keys.keys()],
   shielded: shielded(),
@@ -88,5 +89,5 @@ if (process.env.SPUK_CANARY_PROGRAMS) {
 }
 
 const port = checkPositiveInteger(Number(process.env.SPUK_PORT ?? 8787), 'SPUK_PORT');
-// Loopback only, on purpose: task posting and /dev/advance are not authenticated.
+// Loopback only, on purpose: task posting and the /dev/ routes are not authenticated.
 createApi(state, keys, escrow).listen(port, '127.0.0.1', () => console.log(`SPUK dev API on http://127.0.0.1:${port}`));

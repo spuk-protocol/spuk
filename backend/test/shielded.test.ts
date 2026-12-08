@@ -138,8 +138,8 @@ test('shielded escrow over the API: two wallets trade, and the state survives a 
   const noir = new Noir(nargo!, bb!, distribution || undefined);
   const folder = mkdtempSync(join(tmpdir(), 'spuk-shielded-'));
   const config = {
-    scheme: devCommitments, selector: devSelector, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 },
-    validators: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'], shielded: { verifier: noir, options: { depth: 16, rootHistory: 4 } },
+    scheme: devCommitments, selector: devSelector, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5, challengeWindowBlocks: 5 },
+    validators: Array.from({ length: 35 }, (_, i) => `v${i + 1}`), shielded: { verifier: noir, options: { depth: 16, rootHistory: 4 } },
   };
   const persistence = { path: join(folder, 'dev.state'), key: randomBytes(32) };
   const state = new DevState(config, persistence);
