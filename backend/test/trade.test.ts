@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync, hkdfSync, sign } from 'node:crypto';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createApi, signedBytes } from '../src/api.ts';
 import { devCommitments } from '../src/dev-providers.ts';
 import { DevState } from '../src/dev-state.ts';
-import { ApiError, SpukClient, TradingAgent, ValidatorAgent } from '../src/sdk.ts';
+import { ApiError, SpukClient, TradingAgent, ValidatorAgent, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
+import type { KeyCombiner } from '../src/sdk.ts';
 
 const validators = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
 const keys = new Map([...validators, 'alice', 'bob', 'eve'].map((id) => [id, generateKeyPairSync('ed25519')]));
 const publicKeys = (ids: string[]) => new Map(ids.map((id) => [id, keys.get(id)!.publicKey]));
 const state = new DevState({ scheme: devCommitments, selector: { select: (_id, e, n) => e.slice(0, n) }, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 }, validators: validators });
-const server = createApi(state, publicKeys(validators), { agentKeys: publicKeys(['alice', 'bob', 'eve']) });
+const agentKeys = publicKeys(['alice', 'bob', 'eve']);
+const server = createApi(state, publicKeys(validators), { agentKeys });
 let client: SpukClient;
 
 before(async () => {
@@ -119,4 +121,40 @@ test('rejects bad terms, a replayed open request and a validator posing as an ag
     (e: unknown) => e instanceof ApiError && (e.status === 409 || e.status === 400));
   await assert.rejects(new TradingAgent(client, 'v1', keys.get('v1')!.privateKey, devCommitments)
     .openEscrow({ seller: 'bob', amount: 1n, timeoutHeight: height + 5 }), status(401));
+});
+
+// TEST ONLY combiner. The real construction is not settled.
+const combiner: KeyCombiner = {
+  combine({ x25519Secret, mlkemSecret, transcript }) {
+    const okm = Buffer.from(hkdfSync('sha256', Buffer.concat([x25519Secret, mlkemSecret]), transcript, 'test', 64));
+    return { initiatorToResponder: okm.subarray(0, 32), responderToInitiator: okm.subarray(32) };
+  },
+};
+
+test('two reference agents with one-task keys complete a paid task; the escrow never holds the plain result', async () => {
+  // Fresh pseudonyms for this task only. The harness takes their public keys directly.
+  const [b, s] = ['one-time-buyer', 'one-time-seller'].map((id) => {
+    const pair = generateKeyPairSync('ed25519');
+    agentKeys.set(id, pair.publicKey);
+    return { ...pair, trader: new TradingAgent(client, id, pair.privateKey, devCommitments) };
+  });
+
+  const offer = createOffer();
+  const accepted = acceptOffer(offer.offer, combiner, 'chacha20-poly1305', { key: s.privateKey, peer: b.publicKey });
+  const buyer = completeOffer(offer, accepted.answer, combiner, 'chacha20-poly1305', { key: b.privateKey, peer: s.publicKey });
+  const seller = accepted.confirm(buyer.confirmation);
+  const task = seller.open(buyer.session.seal(Buffer.from('reverse: spuk'))).toString();
+
+  const id = await b.trader.openEscrow({ seller: s.trader.id, amount: 7n, timeoutHeight: (await client.height()) + 20 });
+  // The result is encrypted for the buyer before it is committed, so only ciphertext is revealed.
+  const answer = Buffer.from([...task.split(': ')[1]].reverse().join(''));
+  const opening = s.trader.prepare(seller.seal(answer));
+  await s.trader.commit(id, opening);
+  await s.trader.reveal(id, opening);
+
+  const view = await b.trader.view(id);
+  assert.equal(view.state, 'paid');
+  assert.equal(buyer.session.open(view.result!).toString(), 'kups');
+  assert.ok(!state.escrow(id)!.resultFor(view.buyer).includes(answer));
+  await assert.rejects(agent('eve').view(id), status(404));
 });

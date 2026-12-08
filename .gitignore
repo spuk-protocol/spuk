@@ -38,6 +38,9 @@
 !/backend/src/wasm-profile.ts
 !/backend/src/worker.ts
 !/backend/src/main.ts
+!/backend/src/note.ts
+!/backend/src/noir.ts
+!/backend/src/shielded-escrow.ts
 !/backend/src/merkle.ts
 !/backend/src/opening-store.ts
 !/backend/src/sdk.ts
@@ -55,6 +58,21 @@
 !/backend/test/poe.test.ts
 !/backend/test/restart.test.ts
 !/backend/test/trade.test.ts
+!/backend/test/shielded.test.ts
+
+!/backend/circuits/
+!/backend/circuits/lib/
+!/backend/circuits/lib/Nargo.toml
+!/backend/circuits/lib/src/
+!/backend/circuits/lib/src/lib.nr
+!/backend/circuits/transfer/
+!/backend/circuits/transfer/Nargo.toml
+!/backend/circuits/transfer/src/
+!/backend/circuits/transfer/src/main.nr
+!/backend/circuits/settle/
+!/backend/circuits/settle/Nargo.toml
+!/backend/circuits/settle/src/
+!/backend/circuits/settle/src/main.nr
 
 !/backend/determinism/
 !/backend/determinism/run.py

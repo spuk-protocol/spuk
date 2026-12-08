@@ -33,8 +33,11 @@ export class ShieldedNotes {
     return this.#spent.has(nullifier.toString('hex'));
   }
 
-  /** All or nothing: every check runs before any state changes. */
-  apply({ root, nullifiers, commitments, proof }: Transfer): void {
+  /**
+   * All or nothing: every check runs before any state changes. The first `held`
+   * commitments are proved but kept out of the tree, for an escrow to hold.
+   */
+  apply({ root, nullifiers, commitments, proof }: Transfer, held = 0): void {
     if (nullifiers.length === 0) throw new RuleError('a transfer must spend a note');
     if ([...nullifiers, ...commitments].some((v) => v.length !== COMMITMENT_BYTES)) {
       throw new RuleError('nullifiers and commitments must be 256 bits');
@@ -47,6 +50,6 @@ export class ShieldedNotes {
     if (!this.tree.isRecentRoot(root, this.#rootHistory)) throw new RuleError('unknown root');
     if (this.#verifier.transfer({ root, nullifiers, commitments }, proof) !== true) throw new RuleError('invalid proof');
     for (const key of keys) this.#spent.add(key);
-    for (const commitment of commitments) this.tree.append(commitment);
+    for (const commitment of commitments.slice(held)) this.tree.append(commitment);
   }
 }

@@ -45,17 +45,18 @@ async function stepAll(list: ValidatorWorker[]) {
 }
 
 test('agents agree terms over a channel, post a task, and validators complete it', async () => {
-  // TEST ONLY combiner. The channel is not authenticated.
+  // TEST ONLY combiner.
   const combiner: KeyCombiner = {
     combine({ x25519Secret, mlkemSecret, transcript }) {
       const okm = Buffer.from(hkdfSync('sha256', Buffer.concat([x25519Secret, mlkemSecret]), transcript, 'test', 64));
       return { initiatorToResponder: okm.subarray(0, 32), responderToInitiator: okm.subarray(32) };
     },
   };
+  const [b, s] = [1, 2].map(() => generateKeyPairSync('ed25519'));
   const state = createOffer();
-  const seller = acceptOffer(state.offer, combiner, 'chacha20-poly1305');
-  const buyer = completeOffer(state, seller.answer, combiner, 'chacha20-poly1305');
-  assert.equal(seller.session.open(buyer.seal(Buffer.from('price 100'))).toString(), 'price 100');
+  const seller = acceptOffer(state.offer, combiner, 'chacha20-poly1305', { key: s.privateKey, peer: b.publicKey });
+  const buyer = completeOffer(state, seller.answer, combiner, 'chacha20-poly1305', { key: b.privateKey, peer: s.publicKey });
+  assert.equal(seller.confirm(buyer.confirmation).open(buyer.session.seal(Buffer.from('price 100'))).toString(), 'price 100');
 
   const id = await client.postTask({ programHash: 'program', encryptedInputRef: 'input', amount: 100n });
   const list = workers(() => '42');

@@ -155,7 +155,7 @@ const LAB=[
 ["WASM","Validators run a real WebAssembly program in Wasmtime with fixed fuel. This tab needs Wasmtime on your machine.",[["wasm-add","Run add(2, 40)"],["wasm-loop","Run an endless loop"]]],
 ["Registry","Agents join a Merkle tree of commitments and use each membership proof once per context. Stand-in verifier: no zero-knowledge proof is generated or checked.",[["registry","Register and prove"]]],
 ["Shielded notes","The ledger keeps only commitments and nullifiers, and refuses a double spend. Stand-in verifier: no zero-knowledge proof is generated or checked.",[["notes","Transfer a note"]]],
-["Private channel","A real X25519 and ML-KEM-768 handshake, then authenticated encryption. Peers are not authenticated yet, so do not use it for real data.",[["channel","Open a channel"]]]];
+["Private channel","A real X25519 and ML-KEM-768 handshake, signed by both agents, then authenticated encryption. Not reviewed, so do not use it for real data.",[["channel","Open a channel"]]]];
 let labTab=0,labRun=0;
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));

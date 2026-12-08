@@ -8,7 +8,7 @@ import { signedBytes } from './api.ts';
 import type { CommitmentScheme } from './ports.ts';
 
 export { Session, acceptOffer, completeOffer, createOffer } from './channel.ts';
-export type { Aead, Answer, Offer, OfferState } from './channel.ts';
+export type { Aead, Answer, Identity, Offer, OfferState } from './channel.ts';
 export type { CommitmentScheme, KeyCombiner } from './ports.ts';
 
 export class ApiError extends Error {

@@ -1,0 +1,6 @@
+[package]
+name = "spuk"
+type = "lib"
+authors = []
+
+[dependencies]

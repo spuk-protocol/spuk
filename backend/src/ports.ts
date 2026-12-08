@@ -40,6 +40,11 @@ export interface ProofVerifier {
   transfer(statement: { root: Buffer; nullifiers: Buffer[]; commitments: Buffer[] }, proof: Buffer): boolean;
 }
 
+/** Proof that a locked escrow note moved into a note of the right party. */
+export interface SettleVerifier {
+  settle(statement: { locked: Buffer; out: Buffer; refund: boolean }, proof: Buffer): boolean;
+}
+
 /**
  * Runs a task. It must be a deterministic WASM sandbox with no network and fixed
  * gas. The runtime and input decryption are not settled.

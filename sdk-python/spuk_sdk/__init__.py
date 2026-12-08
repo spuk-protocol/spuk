@@ -9,6 +9,7 @@ Install into the local environment only:
     uv pip install --python .venv\\Scripts\\python.exe --require-hashes --only-binary :all: -r requirements.txt
 """
 
-from .channel import Aead, Answer, KeyCombiner, Offer, OfferState, Session, accept_offer, complete_offer, create_offer
+from .channel import (Aead, Answer, Identity, KeyCombiner, Offer, OfferState, Session, accept_offer, complete_offer,
+                      create_offer)
 from .client import (ApiError, Assignment, CommitmentScheme, EscrowView, Opening, SpukClient, TaskView,
                      TradingAgent, ValidatorAgent)

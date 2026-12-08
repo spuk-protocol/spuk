@@ -1,5 +1,5 @@
 // Test helper: the Node.js side of the channel, driven by one JSON command per line.
-import { hkdfSync } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, hkdfSync } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { acceptOffer, completeOffer, createOffer } from '../../backend/src/channel.ts';
 
@@ -12,19 +12,26 @@ const combiner = {
 };
 const bytes = (hex) => Buffer.from(hex, 'hex');
 const hex = (object) => Object.fromEntries(Object.entries(object).map(([k, v]) => [k, v.toString('hex')]));
+const own = generateKeyPairSync('ed25519');
+const me = (peer) => ({ key: own.privateKey, peer: createPublicKey({ key: bytes(peer), type: 'spki', format: 'der' }) });
 let state;
 let session;
+let confirm;
 
 const commands = {
+  identity() { return { key: own.publicKey.export({ type: 'spki', format: 'der' }).toString('hex') }; },
   offer() { state = createOffer(); return hex(state.offer); },
-  accept({ x25519, mlkem, aead }) {
-    const accepted = acceptOffer({ x25519: bytes(x25519), mlkem: bytes(mlkem) }, combiner, aead);
-    session = accepted.session;
+  accept({ x25519, mlkem, aead, peer }) {
+    const accepted = acceptOffer({ x25519: bytes(x25519), mlkem: bytes(mlkem) }, combiner, aead, me(peer));
+    confirm = accepted.confirm;
     return hex(accepted.answer);
   },
-  complete({ x25519, ciphertext, aead }) {
-    session = completeOffer(state, { x25519: bytes(x25519), ciphertext: bytes(ciphertext) }, combiner, aead);
-    return {};
+  confirm({ confirmation }) { session = confirm(bytes(confirmation)); return {}; },
+  complete({ x25519, ciphertext, signature, aead, peer }) {
+    const answer = { x25519: bytes(x25519), ciphertext: bytes(ciphertext), signature: bytes(signature) };
+    const done = completeOffer(state, answer, combiner, aead, me(peer));
+    session = done.session;
+    return { confirmation: done.confirmation.toString('hex') };
   },
   seal({ data }) { return { data: session.seal(bytes(data)).toString('hex') }; },
   open({ data }) { return { data: session.open(bytes(data)).toString('hex') }; },

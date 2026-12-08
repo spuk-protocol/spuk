@@ -1,12 +1,13 @@
 // Agent-to-agent channel: hybrid X25519 and ML-KEM-768,
 // then AEAD. All primitives come from Node's OpenSSL.
 //
-// WARNING: peers are NOT authenticated, so an active attacker can
-// sit in the middle. Do not use this with real data.
+// Provisional: each side signs the handshake with its Ed25519 agent key and checks
+// it against the peer key it already expects. A membership proof is meant to replace this
+// later. Not reviewed, and the key combiner is not settled: no real data.
 
 import {
   createCipheriv, createDecipheriv, createPublicKey, decapsulate, diffieHellman,
-  encapsulate, generateKeyPairSync,
+  encapsulate, generateKeyPairSync, sign, verify,
 } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import type { KeyCombiner } from './ports.ts';
@@ -15,7 +16,9 @@ import type { KeyCombiner } from './ports.ts';
 export type Aead = 'chacha20-poly1305' | 'aes-256-gcm';
 
 export interface Offer { x25519: Buffer; mlkem: Buffer }
-export interface Answer { x25519: Buffer; ciphertext: Buffer }
+export interface Answer { x25519: Buffer; ciphertext: Buffer; signature: Buffer }
+/** My Ed25519 private key, and the public key the other side must hold. */
+export interface Identity { key: KeyObject; peer: KeyObject }
 export interface OfferState { offer: Offer; x25519Key: KeyObject; mlkemKey: KeyObject }
 
 const TAG_BYTES = 16;
@@ -27,14 +30,22 @@ function decodeKey(der: Buffer, type: 'x25519' | 'ml-kem-768'): KeyObject {
   return key;
 }
 
-// Length-prefixed so field boundaries are unambiguous. The combiner decides how to use it.
-function transcriptOf(offer: Offer, answer: Answer): Buffer {
-  return Buffer.concat([offer.x25519, offer.mlkem, answer.x25519, answer.ciphertext].flatMap((part) => {
+// Length-prefixed so field boundaries are unambiguous.
+function prefixed(parts: Buffer[]): Buffer {
+  return Buffer.concat(parts.flatMap((part) => {
     const length = Buffer.alloc(4);
     length.writeUInt32BE(part.length);
     return [length, part];
   }));
 }
+
+// The combiner decides how to use it.
+const transcriptOf = (offer: Offer, answer: Omit<Answer, 'signature'>) =>
+  prefixed([offer.x25519, offer.mlkem, answer.x25519, answer.ciphertext]);
+
+// The role stops one side's signature being echoed back; both identities are covered.
+const signedHandshake = (role: 'initiator' | 'responder', aead: Aead, transcript: Buffer, initiator: KeyObject, responder: KeyObject) =>
+  prefixed([Buffer.from(`spuk-dev-channel\n${role}`), Buffer.from(aead), transcript, encodeKey(initiator), encodeKey(responder)]);
 
 export class Session {
   #aead: Aead;
@@ -82,18 +93,34 @@ export function createOffer(): OfferState {
   return { offer: { x25519: encodeKey(x.publicKey), mlkem: encodeKey(m.publicKey) }, x25519Key: x.privateKey, mlkemKey: m.privateKey };
 }
 
-export function acceptOffer(offer: Offer, combiner: KeyCombiner, aead: Aead): { answer: Answer; session: Session } {
+/** The session is returned only once the initiator has proved who it is. */
+export function acceptOffer(offer: Offer, combiner: KeyCombiner, aead: Aead, me: Identity): { answer: Answer; confirm(confirmation: Buffer): Session } {
   const x = generateKeyPairSync('x25519');
   const x25519Secret = diffieHellman({ privateKey: x.privateKey, publicKey: decodeKey(offer.x25519, 'x25519') });
   const { sharedKey, ciphertext } = encapsulate(decodeKey(offer.mlkem, 'ml-kem-768'));
-  const answer = { x25519: encodeKey(x.publicKey), ciphertext };
-  const keys = combiner.combine({ x25519Secret, mlkemSecret: sharedKey, transcript: transcriptOf(offer, answer) });
-  return { answer, session: new Session(aead, keys.responderToInitiator, keys.initiatorToResponder) };
+  const reply = { x25519: encodeKey(x.publicKey), ciphertext };
+  const transcript = transcriptOf(offer, reply);
+  const keys = combiner.combine({ x25519Secret, mlkemSecret: sharedKey, transcript });
+  const signed = (role: 'initiator' | 'responder') => signedHandshake(role, aead, transcript, me.peer, createPublicKey(me.key));
+  return {
+    answer: { ...reply, signature: sign(null, signed('responder'), me.key) },
+    confirm(confirmation) {
+      if (!verify(null, signed('initiator'), me.peer, confirmation)) throw new Error('the peer is not who was expected');
+      return new Session(aead, keys.responderToInitiator, keys.initiatorToResponder);
+    },
+  };
 }
 
-export function completeOffer(state: OfferState, answer: Answer, combiner: KeyCombiner, aead: Aead): Session {
+/** Send the confirmation to the responder before any message. */
+export function completeOffer(state: OfferState, answer: Answer, combiner: KeyCombiner, aead: Aead, me: Identity): { session: Session; confirmation: Buffer } {
+  const transcript = transcriptOf(state.offer, answer);
+  const signed = (role: 'initiator' | 'responder') => signedHandshake(role, aead, transcript, createPublicKey(me.key), me.peer);
+  if (!verify(null, signed('responder'), me.peer, answer.signature)) throw new Error('the peer is not who was expected');
   const x25519Secret = diffieHellman({ privateKey: state.x25519Key, publicKey: decodeKey(answer.x25519, 'x25519') });
   const mlkemSecret = decapsulate(state.mlkemKey, answer.ciphertext);
-  const keys = combiner.combine({ x25519Secret, mlkemSecret, transcript: transcriptOf(state.offer, answer) });
-  return new Session(aead, keys.initiatorToResponder, keys.responderToInitiator);
+  const keys = combiner.combine({ x25519Secret, mlkemSecret, transcript });
+  return {
+    session: new Session(aead, keys.initiatorToResponder, keys.responderToInitiator),
+    confirmation: sign(null, signed('initiator'), me.key),
+  };
 }
