@@ -5,6 +5,9 @@
 // Agents sign the same way for the escrow only as a harness stand-in: how an agent
 // is identified in the protocol is the registry's ZK proof, which does not exist yet.
 //
+// Shielded escrow routes name no agent: a proof, or the one-time seller signature,
+// is the permission. Their answers are all public.
+//
 // It never returns the assigned validators (partners stay hidden until reveal).
 // Amounts and escrow results go only to the parties, and it logs nothing.
 
@@ -131,6 +134,43 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
     return [200, { ok: true }];
   }
 
+  // shortcut: a proof is verified in line and blocks other requests; queue it if the harness serves many agents.
+  function shieldedRoute(path: string, body: Record<string, unknown> | undefined): [number, unknown] {
+    const { shielded } = state;
+    const match = /^\/shielded\/(notes|escrows)(?:\/([^/]+))?(?:\/(commit|reveal|claim|refund))?$/.exec(path);
+    if (!shielded || !match) throw new HttpError(404, 'not found');
+    const [, kind, id, action] = match;
+    const show = (value?: Buffer) => value?.toString('hex');
+    if (!body) {
+      if (kind === 'notes' && !id) return [200, { commitments: shielded.notes.tree.leaves().map(show) }];
+      if (kind === 'escrows' && id && !action) {
+        const v = shielded.view(id);
+        return [200, { id, state: v.state, timeoutHeight: v.timeoutHeight, locked: show(v.locked), commitment: show(v.commitment), result: show(v.result) }];
+      }
+      throw new HttpError(404, 'not found');
+    }
+    if (kind !== 'escrows') throw new HttpError(404, 'not found');
+    const many = (value: unknown, name: string) => {
+      if (!Array.isArray(value) || value.length !== 2) throw new HttpError(400, `${name} must be a list of 2`);
+      return value.map((v) => hex(v, name));
+    };
+    if (!id) {
+      const timeoutHeight = body.timeoutHeight;
+      if (typeof timeoutHeight !== 'number') throw new HttpError(400, 'timeoutHeight must be a number');
+      return [201, {
+        id: state.shieldedOpen({
+          root: hex(body.root, 'root'), nullifiers: many(body.nullifiers, 'nullifiers'),
+          commitments: many(body.commitments, 'commitments'), proof: hex(body.proof, 'proof'),
+        }, hex(body.sellerKey, 'sellerKey'), timeoutHeight),
+      }];
+    }
+    if (action === 'commit') state.shieldedCommit(id, hex(body.commitment, 'commitment'), hex(body.signature, 'signature'));
+    else if (action === 'reveal') state.shieldedReveal(id, hex(body.result, 'result'), hex(body.salt, 'salt'));
+    else if (action) state.shieldedSettle(id, hex(body.out, 'out'), hex(body.proof, 'proof'), action === 'refund');
+    else throw new HttpError(404, 'not found');
+    return [200, { ok: true }];
+  }
+
   /** After a failed write the memory is ahead of the disk, so nothing is served. */
   function assertDurable() {
     if (state.broken) throw new StateError('state could not be written; restart the harness');
@@ -148,6 +188,7 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
       return [200, { id: t.id, status: t.status, round: t.round, phase: t.phase, deadline: t.deadline, settlement: t.settlement, height: state.height }];
     }
     if (request.method === 'GET' && path === '/height') return [200, { height: state.height }];
+    if (request.method === 'GET' && head === 'shielded') return shieldedRoute(path, undefined);
     if (request.method !== 'POST') throw new HttpError(404, 'not found');
     const body = await readBody(request);
     assertDurable(); // a write may have failed while the body was arriving
@@ -157,6 +198,11 @@ export function createApi(state: DevState, validatorKeys: ReadonlyMap<string, Ke
       if (typeof blocks !== 'number' || !Number.isSafeInteger(blocks) || blocks <= 0) throw new HttpError(400, 'blocks must be a positive integer');
       return [200, { height: state.advance(blocks) }];
     }
+    if (path === '/dev/mint') {
+      if (!state.shielded) throw new HttpError(404, 'not found');
+      return [201, { index: state.mint(hex(body.commitment, 'commitment')) }];
+    }
+    if (head === 'shielded') return shieldedRoute(path, body);
     if (path === '/tasks') {
       const amount = amountOf(body.amount);
       const id = state.post({

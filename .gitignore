@@ -38,6 +38,7 @@
 !/backend/src/wasm-profile.ts
 !/backend/src/worker.ts
 !/backend/src/main.ts
+!/backend/src/wallet.ts
 !/backend/src/note.ts
 !/backend/src/noir.ts
 !/backend/src/shielded-escrow.ts
@@ -89,12 +90,14 @@
 !/sdk-python/spuk_sdk/channel.py
 !/sdk-python/spuk_sdk/client.py
 !/sdk-python/spuk_sdk/dev.py
+!/sdk-python/spuk_sdk/shielded.py
 !/sdk-python/spuk_sdk/__init__.py
 !/sdk-python/tests/
 !/sdk-python/tests/node_peer.mjs
 !/sdk-python/tests/test_channel_interop.py
 !/sdk-python/tests/__init__.py
 !/sdk-python/tests/test_api.py
+!/sdk-python/tests/test_shielded.py
 
 !/web/
 !/web/package.json

@@ -1,0 +1,71 @@
+"""Two Python agents trade through the shielded escrow of the Node.js development API.
+
+Skipped unless SPUK_ZK_NARGO and SPUK_ZK_BB are set (and SPUK_ZK_WSL for WSL).
+"""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+from spuk_sdk import ApiError, SpukClient
+from spuk_sdk.dev import DevCommitments
+from spuk_sdk.shielded import Prover, ShieldedWallet
+
+BACKEND = Path(__file__).resolve().parents[2] / "backend"
+NARGO, BB = os.environ.get("SPUK_ZK_NARGO"), os.environ.get("SPUK_ZK_BB")
+
+
+@unittest.skipUnless(NARGO and BB, "the proof tools are not set")
+class Shielded(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        validators = Path(folder.name) / "validators.json"
+        validators.write_text(json.dumps({f"v{i}": Ed25519PrivateKey.generate().public_key().public_bytes(
+            Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode() for i in range(1, 8)}))
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        env = {**os.environ, "SPUK_DEV_PROVIDERS": "1", "SPUK_COMMIT_WINDOW": "5", "SPUK_REVEAL_WINDOW": "5",
+               "SPUK_PORT": str(port), "SPUK_VALIDATORS": str(validators)}
+        server = subprocess.Popen([shutil.which("node"), "src/main.ts"], cwd=BACKEND, env=env,
+                                  stdout=subprocess.PIPE, text=True)
+        self.addCleanup(server.stdout.close)
+        self.addCleanup(server.wait, 30)
+        self.addCleanup(server.terminate)
+        self.assertIn("SPUK dev API", server.stdout.readline())
+        self.client = SpukClient(f"http://127.0.0.1:{port}")
+        self.prover = Prover(NARGO, BB, os.environ.get("SPUK_ZK_WSL") or None)
+        self.addCleanup(self.prover.close)
+
+    def test_paid_then_refunded(self):
+        buyer, seller = (ShieldedWallet(self.client, self.prover, DevCommitments()) for _ in range(2))
+        key = Ed25519PrivateKey.generate()
+        buyer.mint(7)  # another note first, so the spent one is not the first leaf
+        locked, change = buyer.lock(buyer.mint(100), 40, seller.owner, key.public_key(), 50)
+        seller.check(locked)
+        salt = seller.commit(locked.id, b"ciphertext", key)
+        with self.assertRaises(ApiError):
+            seller.claim(locked)  # not revealed yet
+        seller.reveal(locked.id, b"ciphertext", salt)
+        earned = seller.claim(locked)
+        self.assertEqual(buyer.view(locked.id)["state"], "paid")
+
+        second, _ = seller.lock(earned, 40, buyer.owner, key.public_key(), 2)
+        self.client.request("/dev/advance", {"blocks": 3})
+        seller.refund(second)
+        self.assertEqual(buyer.view(second.id)["state"], "refunded")
+        buyer.lock(change, 60, seller.owner, key.public_key(), 50)
+        self.assertEqual(repr(change), "Note()")
+
+
+if __name__ == "__main__":
+    unittest.main()

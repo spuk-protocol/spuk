@@ -26,6 +26,16 @@ interface Escrow {
 /** What the seller signs to commit. */
 export const commitBytes = (id: string, commitment: Buffer) => Buffer.from(`spuk-escrow\n${id}\n${commitment.toString('hex')}`);
 
+function ed25519Key(der: Buffer): KeyObject {
+  try {
+    const key = createPublicKey({ key: der, type: 'spki', format: 'der' });
+    if (key.asymmetricKeyType === 'ed25519') return key;
+  } catch {
+    // Not a key at all.
+  }
+  throw new RuleError('expected an Ed25519 key');
+}
+
 export class ShieldedEscrows {
   readonly notes: ShieldedNotes;
   #escrows = new Map<string, Escrow>();
@@ -42,8 +52,7 @@ export class ShieldedEscrows {
   /** The first output of the transfer is the locked note; the others enter the tree. */
   open(transfer: Transfer, sellerKey: Buffer, timeoutHeight: number, height: number): string {
     if (!Number.isSafeInteger(timeoutHeight) || timeoutHeight <= height) throw new RuleError('timeout must be in the future');
-    const key = createPublicKey({ key: sellerKey, type: 'spki', format: 'der' });
-    if (key.asymmetricKeyType !== 'ed25519') throw new RuleError('expected an Ed25519 key');
+    const key = ed25519Key(sellerKey);
     const locked = transfer.commitments[0];
     if (!locked || this.#locked.has(locked.toString('hex'))) throw new RuleError('locked note already used');
     this.notes.apply(transfer, 1);

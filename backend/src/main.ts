@@ -9,6 +9,9 @@
 // SPUK_STATE_KEY (64 hex characters; do not store it in this project). Without
 // SPUK_STATE_FILE the state is in memory only. A development harness, not for
 // production.
+// Optional shielded escrow, on when SPUK_ZK_NARGO is set; it also needs SPUK_ZK_BB
+// and, if those programs run in WSL, SPUK_ZK_WSL (see noir.ts). Its /dev/mint
+// route creates value from nothing: development only.
 // Optional canary tasks, off unless SPUK_CANARY_PROGRAMS is set:
 //   SPUK_CANARY_PROGRAMS   program hashes in the content directory, comma separated
 //   SPUK_CANARY_PER_MILLE  chance of a canary per real task, in thousandths
@@ -24,6 +27,7 @@ import { DevCanaries } from './dev-canary.ts';
 import { DevContentStore } from './dev-content-store.ts';
 import { devCommitments, devSelector } from './dev-providers.ts';
 import { DevState } from './dev-state.ts';
+import { Noir } from './noir.ts';
 import { wasmtimeFromEnv } from './wasm-executor.ts';
 
 function env(name: string): string {
@@ -53,6 +57,13 @@ function persistence() {
   return { path: process.env.SPUK_STATE_FILE, key: Buffer.from(key, 'hex') };
 }
 
+function shielded() {
+  if (!process.env.SPUK_ZK_NARGO) return undefined;
+  const noir = new Noir(process.env.SPUK_ZK_NARGO, env('SPUK_ZK_BB'), process.env.SPUK_ZK_WSL || undefined);
+  process.on('exit', () => noir.close());
+  return { verifier: noir, options: { depth: 16, rootHistory: 32 } };
+}
+
 const state = new DevState({
   scheme: devCommitments,
   selector: devSelector,
@@ -61,6 +72,7 @@ const state = new DevState({
     revealWindowBlocks: checkPositiveInteger(Number(env('SPUK_REVEAL_WINDOW')), 'SPUK_REVEAL_WINDOW'),
   },
   validators: [...keys.keys()],
+  shielded: shielded(),
 }, persistence());
 
 if (process.env.SPUK_CANARY_PROGRAMS) {

@@ -2,14 +2,21 @@
 // SPUK_ZK_BB name the programs (SPUK_ZK_WSL: the WSL distribution that runs them).
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { devCommitments } from '../src/dev-providers.ts';
+import { createApi } from '../src/api.ts';
+import { devCommitments, devSelector } from '../src/dev-providers.ts';
+import { DevState } from '../src/dev-state.ts';
 import { Noir } from '../src/noir.ts';
 import type { Input } from '../src/noir.ts';
 import { escrowOwner, noteHasher, noteOf, nullifierOf, ownerOf } from '../src/note.ts';
 import { ShieldedNotes } from '../src/notes.ts';
 import { RuleError } from '../src/poe.ts';
-import { acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
+import { ShieldedWallet, SpukClient, acceptOffer, completeOffer, createOffer } from '../src/sdk.ts';
 import type { KeyCombiner } from '../src/sdk.ts';
 import { ShieldedEscrows, commitBytes } from '../src/shielded-escrow.ts';
 
@@ -134,4 +141,51 @@ test('shielded escrow: paid and refunded trades with real proofs, with no public
   }
   const seen = new Set(one.map((v) => v.toString('hex')));
   assert.ok(two.every((v) => !seen.has(v.toString('hex'))));
+});
+
+test('shielded escrow over the API: two wallets trade, and the state survives a restart', { skip: !nargo || !bb }, async (t) => {
+  const noir = new Noir(nargo!, bb!, distribution || undefined);
+  const folder = mkdtempSync(join(tmpdir(), 'spuk-shielded-'));
+  const config = {
+    scheme: devCommitments, selector: devSelector, windows: { commitWindowBlocks: 5, revealWindowBlocks: 5 },
+    validators: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'], shielded: { verifier: noir, options: { depth: 16, rootHistory: 4 } },
+  };
+  const persistence = { path: join(folder, 'dev.state'), key: randomBytes(32) };
+  const state = new DevState(config, persistence);
+  const server = createApi(state, new Map());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.close();
+    noir.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const client = new SpukClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  const [buyer, seller] = [1, 2].map(() => new ShieldedWallet(client, noir, devCommitments));
+  const sellerKeys = generateKeyPairSync('ed25519');
+
+  const { locked, change } = await buyer.lock(await buyer.mint(100n), 40n, seller.owner, sellerKeys.publicKey, 50);
+  await assert.rejects(seller.check({ ...locked, value: 41n }), /not locked/);
+  await seller.check(locked);
+  const result = Buffer.from('ciphertext stands here');
+  const salt = await seller.commit(locked.id, result, sellerKeys.privateKey);
+  await assert.rejects(seller.claim(locked), /not accepted/); // not revealed yet
+  await seller.reveal(locked.id, result, salt);
+  const earned = await seller.claim(locked);
+
+  // Both the payment and the change can be spent; the second trade is refunded.
+  const second = await seller.lock(earned, 40n, buyer.owner, sellerKeys.publicKey, 2);
+  await client.request('/dev/advance', { blocks: 3 });
+  await seller.refund(second.locked);
+  await buyer.lock(change, 60n, seller.owner, sellerKeys.publicKey, 50);
+
+  // A malformed key is refused as a rule, not as a server fault.
+  await assert.rejects(client.request('/shielded/escrows', {
+    root: '00', nullifiers: ['00', '01'], commitments: ['02', '03'], proof: '00', sellerKey: '00', timeoutHeight: 99,
+  }), (e: unknown) => (e as { status: number }).status === 409);
+
+  const restored = new DevState(config, persistence);
+  assert.equal(restored.shielded!.view(locked.id).state, 'paid');
+  assert.equal(restored.shielded!.view(second.locked.id).state, 'refunded');
+  assert.ok(restored.shielded!.notes.tree.root().equals(state.shielded!.notes.tree.root()));
 });

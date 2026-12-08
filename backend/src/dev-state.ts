@@ -1,5 +1,6 @@
 // State of the local development harness: tasks (PoE), escrows, and optionally the
-// agent registry and shielded notes. NOT for production and not chain state.
+// agent registry, shielded notes and shielded escrows. NOT for production and not
+// chain state.
 //
 // What is stored is the list of accepted operations. At startup they are replayed
 // through the same rule code, so a stored history that breaks a rule is refused.
@@ -19,15 +20,17 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rm
 import { dirname } from 'node:path';
 import { SealedEscrow } from './escrow.ts';
 import type { Work } from './escrow.ts';
+import { noteHasher } from './note.ts';
 import { ShieldedNotes } from './notes.ts';
 import type { Transfer } from './notes.ts';
 import { PoeEngine, RuleError } from './poe.ts';
 import type { TaskSpec } from './poe.ts';
-import type { CommitmentScheme, ProofVerifier, TreeHasher, ValidatorSelector } from './ports.ts';
+import type { CommitmentScheme, ProofVerifier, SettleVerifier, TreeHasher, ValidatorSelector } from './ports.ts';
 import { AgentRegistry } from './registry.ts';
 import type { RegistryOptions } from './registry.ts';
 import type { Windows } from './config.ts';
 import { seal, sealingKey, unseal } from './sealed.ts';
+import { ShieldedEscrows } from './shielded-escrow.ts';
 
 export interface DevStateConfig {
   scheme: CommitmentScheme;
@@ -36,6 +39,8 @@ export interface DevStateConfig {
   validators: readonly string[];
   /** Registry and shielded notes. They need a hash and a verifier from the caller. */
   pool?: { hasher: TreeHasher; verifier: ProofVerifier; options: RegistryOptions };
+  /** Shielded escrow. The verifier must check the circuits in backend/circuits. */
+  shielded?: { verifier: Pick<ProofVerifier, 'transfer'> & SettleVerifier; options: RegistryOptions };
 }
 
 export interface Persistence {
@@ -65,6 +70,7 @@ export class DevState {
   readonly engine: PoeEngine;
   readonly registry?: AgentRegistry;
   readonly notes?: ShieldedNotes;
+  readonly shielded?: ShieldedEscrows;
   #height = 0;
   #escrows = new Map<string, SealedEscrow>();
   #opened = new Set<string>(); // payloads of accepted escrow requests, against replay
@@ -79,7 +85,7 @@ export class DevState {
   #broken = false;
 
   constructor(config: DevStateConfig, persistence?: Persistence) {
-    const { scheme, selector, windows, validators, pool } = config;
+    const { scheme, selector, windows, validators, pool, shielded } = config;
     this.#scheme = scheme;
     this.#selector = selector;
     this.engine = new PoeEngine(scheme, { select: (id, eligible, count) => this.#pick(id, eligible, count) }, windows, validators);
@@ -87,10 +93,17 @@ export class DevState {
       this.registry = new AgentRegistry(pool.hasher, pool.verifier, pool.options);
       this.notes = new ShieldedNotes(pool.hasher, pool.verifier, pool.options);
     }
+    if (shielded) {
+      const { verifier, options } = shielded;
+      const notes = new ShieldedNotes(noteHasher, { transfer: (s, p) => verifier.transfer(s, p), membership: () => false }, options);
+      this.shielded = new ShieldedEscrows(notes, scheme, verifier);
+    }
     // A history means something else under other settings, so they must match.
     this.#config = JSON.stringify([
       windows.commitWindowBlocks, windows.revealWindowBlocks, validators,
       pool ? [pool.options.depth, pool.options.rootHistory, pool.hasher.empty.toString('hex')] : null,
+      // Appended only when used, so older state files still load.
+      ...(shielded ? [[shielded.options.depth, shielded.options.rootHistory]] : []),
     ]);
     if (persistence) {
       this.#file = { path: persistence.path, key: sealingKey(persistence.key) };
@@ -175,6 +188,30 @@ export class DevState {
     });
   }
 
+  /** DEVELOPMENT ONLY: how value enters the shielded pool is not designed. */
+  mint(commitment: Buffer): number {
+    return this.#run({ op: 'mint', commitment: commitment.toString('hex') }) as number;
+  }
+
+  shieldedOpen({ root, nullifiers, commitments, proof }: Transfer, sellerKey: Buffer, timeoutHeight: number): string {
+    return this.#run({
+      op: 'shieldedOpen', root: root.toString('hex'), proof: proof.toString('hex'), sellerKey: sellerKey.toString('hex'), timeoutHeight,
+      nullifiers: nullifiers.map((v) => v.toString('hex')), commitments: commitments.map((v) => v.toString('hex')),
+    }) as string;
+  }
+
+  shieldedCommit(id: string, commitment: Buffer, signature: Buffer): void {
+    this.#run({ op: 'shieldedCommit', id, commitment: commitment.toString('hex'), signature: signature.toString('hex') });
+  }
+
+  shieldedReveal(id: string, result: Buffer, salt: Buffer): void {
+    this.#run({ op: 'shieldedReveal', id, result: result.toString('hex'), salt: salt.toString('hex') });
+  }
+
+  shieldedSettle(id: string, out: Buffer, proof: Buffer, refund: boolean): void {
+    this.#run({ op: refund ? 'shieldedRefund' : 'shieldedClaim', id, out: out.toString('hex'), proof: proof.toString('hex') });
+  }
+
   /** Apply first: a refused operation throws and is never stored. */
   #run(entry: Entry): unknown {
     if (this.#broken) throw new StateError('state could not be written; restart the harness');
@@ -252,6 +289,20 @@ export class DevState {
         return this.#pool(this.notes).apply({
           root: bytes(e.root), proof: bytes(e.proof), nullifiers: list(e.nullifiers), commitments: list(e.commitments),
         });
+      case 'mint':
+        return this.#shielded().notes.tree.append(bytes(e.commitment));
+      case 'shieldedOpen':
+        return this.#shielded().open({
+          root: bytes(e.root), proof: bytes(e.proof), nullifiers: list(e.nullifiers), commitments: list(e.commitments),
+        }, bytes(e.sellerKey), integer(e.timeoutHeight), height);
+      case 'shieldedCommit':
+        return this.#shielded().commit(string(e.id), bytes(e.commitment), bytes(e.signature), height);
+      case 'shieldedReveal':
+        return this.#shielded().reveal(string(e.id), bytes(e.result), bytes(e.salt), height);
+      case 'shieldedClaim':
+        return this.#shielded().claim(string(e.id), bytes(e.out), bytes(e.proof));
+      case 'shieldedRefund':
+        return this.#shielded().refund(string(e.id), bytes(e.out), bytes(e.proof), height);
       default:
         throw new StateError('unknown operation');
     }
@@ -272,6 +323,11 @@ export class DevState {
     const found = this.#escrows.get(string(id));
     if (!found) throw new RuleError('unknown escrow');
     return found;
+  }
+
+  #shielded(): ShieldedEscrows {
+    if (!this.shielded) throw new RuleError('the shielded escrow is not configured');
+    return this.shielded;
   }
 
   #pool<T>(part: T | undefined): T {

@@ -10,6 +10,8 @@ import type { CommitmentScheme } from './ports.ts';
 export { Session, acceptOffer, completeOffer, createOffer } from './channel.ts';
 export type { Aead, Answer, Identity, Offer, OfferState } from './channel.ts';
 export type { CommitmentScheme, KeyCombiner } from './ports.ts';
+export { ShieldedWallet } from './wallet.ts';
+export type { LockedNote, Note } from './wallet.ts';
 
 export class ApiError extends Error {
   status: number;

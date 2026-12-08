@@ -50,6 +50,11 @@ export class MerkleTree {
     return index;
   }
 
+  /** The hashed leaves in order. A client builds its own path, so it need not say which leaf it wants. */
+  leaves(): Buffer[] {
+    return this.#levels[0].map((leaf) => Buffer.from(leaf));
+  }
+
   /** Sibling hashes from the leaf up to the root. */
   path(index: number): Buffer[] {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.size) throw new RuleError('no such leaf');
