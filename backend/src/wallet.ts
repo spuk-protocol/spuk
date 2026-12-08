@@ -93,7 +93,7 @@ export class ShieldedWallet {
       commitments: [noteOf(amount, owners[0], locked.rho), noteOf(change.value, owners[1], change.rho)],
     };
     const bits = (i: number) => Array.from({ length: DEPTH }, (_, d) => Boolean((i >> d) & 1));
-    const proof = this.#prover.prove('transfer', {
+    const proof = await this.#prover.prove('transfer', {
       ...statement,
       secret: [this.#data.secret, filler.secret], value_in: [note.value, 0n], rho_in: [note.rho, filler.rho],
       bits: [bits(index), bits(0)], path: [tree.path(index), Array.from({ length: DEPTH }, () => Buffer.alloc(32))],
@@ -161,7 +161,7 @@ export class ShieldedWallet {
     const note = { value, rho: randomBytes(32) };
     const out = noteOf(value, this.owner, note.rho);
     this.#keep(note);
-    const proof = this.#prover.prove('settle', {
+    const proof = await this.#prover.prove('settle', {
       locked: noteOf(value, escrowOwner(buyer, seller), locked.rho), out, refund,
       value, buyer, seller, rho_locked: locked.rho, secret: this.#data.secret, rho_out: note.rho,
     });

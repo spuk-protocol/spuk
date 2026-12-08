@@ -149,13 +149,14 @@ Object.keys(V).forEach(k=>{const b=document.createElement("button");b.textConten
 $("#reset").onclick=()=>{D=fresh();flt="All";draw()};draw();
 /* ---------- Lab: scripted runs of the backend code (scenarios.mjs) ---------- */
 const LAB=[
-["Sealed escrow","A buyer locks payment, a seller commits and reveals a result, and validators check it. The seller is paid only if the accepted result equals theirs. Amounts are not shielded yet.",[["escrow-honest","Run with an honest seller"],["escrow-cheat","Run with a dishonest seller"]]],
+["Sealed escrow","A buyer locks payment, a seller commits and reveals a result, and validators check it. The seller is paid only if the accepted result equals theirs. This run uses plain amounts.",[["escrow-honest","Run with an honest seller"],["escrow-cheat","Run with a dishonest seller"]]],
+["Shielded escrow","A buyer pays a seller through an escrow that stores no buyer, no seller and no amount, with real zero-knowledge proofs. Development only and not reviewed. It needs Noir and Barretenberg on your machine and can take a while.",[["shielded","Run a private payment"]]],
 ["Escalation","One validator of the pair lies. The results differ, so five fresh validators decide.",[["escalation","Run a disputed task"]]],
 ["Canary","A task with a known answer, mixed in with real work, catches validators who skip execution and agree with each other.",[["canary","Run a canary task"]]],
 ["WASM","Validators run a real WebAssembly program in Wasmtime with fixed fuel. This tab needs Wasmtime on your machine.",[["wasm-add","Run add(2, 40)"],["wasm-loop","Run an endless loop"]]],
 ["Registry","Agents join a Merkle tree of commitments and use each membership proof once per context. Stand-in verifier: no zero-knowledge proof is generated or checked.",[["registry","Register and prove"]]],
 ["Shielded notes","The ledger keeps only commitments and nullifiers, and refuses a double spend. Stand-in verifier: no zero-knowledge proof is generated or checked.",[["notes","Transfer a note"]]],
-["Private channel","A real X25519 and ML-KEM-768 handshake, signed by both agents, then authenticated encryption. Not reviewed, so do not use it for real data.",[["channel","Open a channel"]]]];
+["Private channel","A real hybrid X25519 and ML-KEM-768 handshake (X-Wing), signed by both agents, then authenticated encryption. Not reviewed, so do not use it for real data.",[["channel","Open a channel"]]]];
 let labTab=0,labRun=0;
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));

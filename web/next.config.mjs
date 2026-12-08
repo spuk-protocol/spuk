@@ -13,6 +13,8 @@ export default function config(phase) {
   if (phase !== PHASE_DEVELOPMENT_SERVER) return { agentRules: false, output: 'export' };
   return {
     agentRules: false,
+    // A Lab run with real proofs can take longer than the default of 30 seconds.
+    experimental: { proxyTimeout: 180_000 },
     // Only the routes the dashboard uses. Signed validator routes are not proxied.
     // Every destination uses a parameter: otherwise Next appends ?host= and the API,
     // which matches the exact path, answers 404.

@@ -4,12 +4,13 @@
 // run in WSL. Proof inputs hold secrets: they are written to a private temporary
 // folder and removed after use.
 
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import type { ProofVerifier, SettleVerifier } from './ports.ts';
 import { wslPath } from './wasm-executor.ts';
 
@@ -50,15 +51,18 @@ export class Noir implements Pick<ProofVerifier, 'transfer'>, SettleVerifier {
     rmSync(this.#dir, { recursive: true, force: true });
   }
 
-  /** Throws if the inputs do not satisfy the circuit. */
-  prove(circuit: Circuit, inputs: Record<string, Input>): Buffer {
+  /**
+   * Rejects if the inputs do not satisfy the circuit. Not synchronous on purpose: a
+   * proof takes seconds, and a blocked process would then reuse closed connections.
+   */
+  async prove(circuit: Circuit, inputs: Record<string, Input>): Promise<Buffer> {
     const run = `run-${randomBytes(8).toString('hex')}`;
     const secret = join(this.#dir, circuit, `${run}.toml`);
     const witness = join(this.#dir, circuit, 'target', `${run}.gz`);
     try {
       writeFileSync(secret, Object.entries(inputs).map(([k, v]) => `${k} = ${toml(v)}\n`).join(''), { mode: 0o600 });
-      this.#run(this.#nargo, ['execute', '--program-dir', this.#path(circuit), '--prover-name', run, run]);
-      this.#run(this.#bb, ['prove', '-t', 'noir-recursive', '-b', this.#path(circuit, 'target', `${circuit}.json`),
+      await this.#start(this.#nargo, ['execute', '--program-dir', this.#path(circuit), '--prover-name', run, run]);
+      await this.#start(this.#bb, ['prove', '-t', 'noir-recursive', '-b', this.#path(circuit, 'target', `${circuit}.json`),
         '-w', this.#path(circuit, 'target', `${run}.gz`), '-k', this.#path(circuit, 'key', 'vk'), '-o', this.#path(circuit, run)]);
       return readFileSync(join(this.#dir, circuit, run, 'proof'));
     } finally {
@@ -96,8 +100,16 @@ export class Noir implements Pick<ProofVerifier, 'transfer'>, SettleVerifier {
     return this.#distribution ? wslPath(path) : path;
   }
 
-  #run(program: string, args: string[]): void {
+  #command(program: string, args: string[]): [string, string[]] {
     const [file, ...all] = this.#distribution ? ['wsl.exe', '-d', this.#distribution, '--exec', program, ...args] : [program, ...args];
-    execFileSync(file, all, { stdio: 'pipe', timeout: 300_000 });
+    return [file, all];
+  }
+
+  #run(program: string, args: string[]): void {
+    execFileSync(...this.#command(program, args), { stdio: 'pipe', timeout: 300_000 });
+  }
+
+  async #start(program: string, args: string[]): Promise<void> {
+    await promisify(execFile)(...this.#command(program, args), { timeout: 300_000 });
   }
 }
