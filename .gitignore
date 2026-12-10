@@ -115,6 +115,10 @@
 !/web/app/tiles.js
 !/web/app/opengraph-image.png
 !/web/app/opengraph-image.alt.txt
+!/web/app/icon.png
+!/web/app/apple-icon.png
+!/web/public/
+!/web/public/logo.png
 
 # Never allowed. These rules come last so that they override the list above.
 # Secrets and keys.

@@ -5,7 +5,10 @@ import { useEffect } from 'react';
 // convert a section to React components when it needs real data.
 export default function Scripts() {
   useEffect(() => {
-    import('./site').then(() => Promise.all([import('./hero'), import('./tiles')]));
+    // The loading screen never outlives a script that fails or stalls.
+    const lift = () => document.getElementById('loader')?.classList.add('done');
+    setTimeout(lift, 7000);
+    import('./site').then(() => Promise.all([import('./hero'), import('./tiles')])).catch(lift);
   }, []);
   return null;
 }

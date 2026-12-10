@@ -88,7 +88,7 @@ nav{background:#fafafbcc;border-bottom:1px solid #e3e5e9}
 #links{font-size:11px;letter-spacing:.09em;text-transform:uppercase}
 #links a{padding:6px 18px}#links a:not(:last-child)::after{content:"";display:inline-block;width:5px;height:5px;margin-left:34px;border-radius:50%;background:var(--blue);vertical-align:middle;opacity:.9}
 #links a.on::before{display:none}#links a.on{color:var(--blue)}
-.logo{display:flex;align-items:center;gap:11px;margin:0 auto 0 0;font-size:19px}.logo svg{width:30px;height:30px;flex:none}.cta .cv{inset:0 -4vw}
+.logo{display:flex;align-items:center;gap:11px;margin:0 auto 0 0;font-size:19px}.logo img{width:30px;height:30px;flex:none}.cta .cv{inset:0 -4vw}
 h1,h2{font-weight:400;letter-spacing:-.05em;background:linear-gradient(180deg,#23262c 10%,#9a9ea7 95%);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:.08em}
 h1 .blue,h2 .blue{-webkit-text-fill-color:var(--blue);color:var(--blue)}
 .ghost{font-weight:500;background:linear-gradient(rgba(29,31,36,.15),rgba(29,31,36,0) 92%);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:min(27vw,400px)}
@@ -266,7 +266,7 @@ nav{left:50%;right:auto;top:12px;width:min(1180px,94vw);transform:translateX(-50
 nav.sc{top:8px;padding-top:5px;padding-bottom:5px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(248,249,251,.82));box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(30,40,70,.06),0 26px 60px -22px rgba(30,40,70,.6),0 0 0 1px rgba(198,204,216,.7)}
 .logo{font-size:17px;gap:10px}
 .logo span{letter-spacing:.26em;font-weight:600}
-.logo svg{width:32px;height:32px;filter:drop-shadow(0 4px 8px rgba(70,90,140,.35))}
+.logo img{width:32px;height:32px}
 #links{gap:2px;align-items:center;font-size:11.5px;letter-spacing:.1em}
 #links a{padding:10px 17px;border-radius:999px;color:#5b6068;transition:color .25s,background .25s,box-shadow .25s}
 #links a:not(:last-child)::after{display:none}
@@ -312,3 +312,14 @@ h1,h2{background:none;color:var(--ink);-webkit-text-fill-color:currentColor}
 /* PoE timeline: white steps; the one being played gets a thin blue shadow. */
 .step,.step.on{background:#fff}
 .step.on{border-color:var(--blue);box-shadow:0 6px 18px -8px rgba(31,95,209,.45)}
+
+/* Loading screen: a plain cover with the logo, then the hero's 3D ring behind it. */
+#loader{position:fixed;inset:0;z-index:100;display:grid;place-items:center;transition:opacity .7s ease,visibility 0s .7s}
+#loader::before{content:"";position:absolute;inset:0;background:linear-gradient(#f3f3f4,#d9dadd);transition:opacity 1.4s ease}
+#loader img{position:relative;width:92px;height:92px;animation:loaderTurn 1.8s cubic-bezier(.65,0,.35,1) infinite}
+#loader.see::before{opacity:0}
+#loader.done{opacity:0;visibility:hidden;pointer-events:none}
+body:has(#loader:not(.done)) nav,body:has(#loader:not(.done)) .hero-ui{opacity:0}
+nav,.hero-ui{transition:opacity .8s ease .25s}
+@keyframes loaderTurn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#loader img{animation:none}}

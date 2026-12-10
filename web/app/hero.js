@@ -32,6 +32,7 @@ try {
 } catch (e) {
   console.warn('WebGL tidak tersedia, memakai fallback CSS.', e);
   hero.classList.add('nogl');
+  document.getElementById('loader')?.classList.add('done');
 }
 
 if (renderer) {
@@ -287,8 +288,20 @@ if (renderer) {
     const wide = camera.aspect > 1.15;
     camera.fov = wide ? 33 : 40;
     camera.updateProjectionMatrix();
-    hole.position.set(wide ? CONFIG.offsetXDesktop : 0, wide ? 0 : -1.7, 0);
-    hole.scale.setScalar(wide ? 1 : 0.72);
+    place();
+  }
+
+  // 0 while loading (ring in the middle, around the logo), 1 in its place on the page.
+  const loader = document.getElementById('loader');
+  const intro = !!loader && hero.clientWidth > 0 && !reduceMotion;
+  let settle = intro ? 0 : 1, settling = !intro, settleStart = null;
+  let appear = intro ? 0 : 1, appearStart = null; // the ring grows in while the cover fades
+  function place() {
+    const wide = camera.aspect > 1.15;
+    const e = settle * settle * (3 - 2 * settle);
+    hole.position.set(wide ? CONFIG.offsetXDesktop * e : 0, wide ? 0 : -1.7 * e, 0);
+    const grow = 1 - (1 - appear) ** 3;
+    hole.scale.setScalar((wide ? 1 : 0.72) * (0.78 + 0.22 * grow));
     floor.position.x = hole.position.x;
     floor.position.y = hole.position.y - 1.95 * hole.scale.x;
     floor.scale.setScalar(hole.scale.x);
@@ -332,6 +345,16 @@ if (renderer) {
     requestAnimationFrame(frame);
     if (!visible) return;
     const t = clock.getElapsedTime();
+    if (appear < 1) {
+      appearStart ??= t;
+      appear = Math.min(1, (t - appearStart) / 1.8);
+      place();
+    }
+    if (settling && settle < 1) {
+      settleStart ??= t;
+      settle = Math.min(1, (t - settleStart) / 1.1); // seconds, at any frame rate
+      place();
+    }
 
     if (!reduceMotion) auto += CONFIG.autoRotate * 0.016;
     if (!dragging) { velY *= 0.94; dragY += velY * 0.5; }
@@ -350,4 +373,10 @@ if (renderer) {
     renderer.render(scene, camera);
   }
   frame();
+  // The first frame is drawn: uncover the ring, then move it into place.
+  if (intro) {
+    // One painted frame first, so that the cover has something to fade into.
+    requestAnimationFrame(() => loader.classList.add('see'));
+    setTimeout(() => { settling = true; loader.classList.add('done'); }, 2400);
+  } else loader?.classList.add('done');
 }
