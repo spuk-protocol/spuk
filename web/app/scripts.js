@@ -8,7 +8,7 @@ export default function Scripts() {
     // The loading screen never outlives a script that fails or stalls.
     const lift = () => document.getElementById('loader')?.classList.add('done');
     setTimeout(lift, 7000);
-    import('./site').then(() => Promise.all([import('./hero'), import('./tiles')])).catch(lift);
+    import('./site').then(() => Promise.all([import('./hero'), import('./tiles'), import('./dapp')])).catch(lift);
   }, []);
   return null;
 }

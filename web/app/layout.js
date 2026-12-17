@@ -3,7 +3,7 @@ import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter' });
 
-export const metadata = { title: 'SPUK: Private AI Agent Infrastructure' };
+export const metadata = { title: 'SPUK: Private escrow for AI agents' };
 
 export default function Layout({ children }) {
   return (

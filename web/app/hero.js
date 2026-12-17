@@ -1,5 +1,7 @@
 /* HERO: glass torus with 3 ribbons (from SPUK Hero) */
 import * as THREE from 'three';
+import { sweepData, sup } from './tiles';
+import { WAVE_VERTEX, WAVE_FRAGMENT } from './waves';
 
 /* ============================================================
    SETTINGS: change here
@@ -15,8 +17,8 @@ const CONFIG = {
   autoRotate: 0.18,      // auto rotation speed (0 = off)
   offsetXDesktop: 1.55,  // shift to the right on wide screens (0 = centre)
   glassTint: 0xffffff,   // glass colour (clear white)
-  bgTop: '#f3f3f4',      // background gradient, top
-  bgBottom: '#d9dadd'    // background gradient, bottom
+  bgTop: '#fcfcfc',      // background gradient, top
+  bgBottom: '#fafafa'    // background gradient, bottom
 };
 
 /* ============================================================
@@ -32,11 +34,13 @@ try {
 } catch (e) {
   console.warn('WebGL tidak tersedia, memakai fallback CSS.', e);
   hero.classList.add('nogl');
+  document.querySelectorAll('.slot').forEach(s => s.classList.add('cv', 'nogl'));
   document.getElementById('loader')?.classList.add('done');
 }
 
 if (renderer) {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  document.body.prepend(canvas);   // one canvas behind every page
+  renderer.setPixelRatio(Math.min(2, Math.max(1.5, window.devicePixelRatio)));   // supersample: smooth glass edges
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -45,44 +49,19 @@ if (renderer) {
   const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 100);
   camera.position.set(0, 0.35, 6.6);
   camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
 
-  /* ---------- Background: gray gradient and diagonal light beams ---------- */
-  function makeBackground() {
-    const W = 1024, H = 1024;
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d');
-
-    const base = g.createLinearGradient(0, 0, 0, H);
-    base.addColorStop(0, CONFIG.bgTop);
-    base.addColorStop(1, CONFIG.bgBottom);
-    g.fillStyle = base; g.fillRect(0, 0, W, H);
-
-    // soft light beam (a long rotated ellipse)
-    function beam(cx, cy, rot, len, thick, alpha) {
-      g.save();
-      g.translate(cx, cy); g.rotate(rot); g.scale(1, thick / len);
-      const r = g.createRadialGradient(0, 0, 0, 0, 0, len);
-      r.addColorStop(0, `rgba(255,255,255,${alpha})`);
-      r.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = r;
-      g.beginPath(); g.arc(0, 0, len, 0, Math.PI * 2); g.fill();
-      g.restore();
-    }
-    beam(W * 0.78, H * 0.30, -0.42, 620, 70, 0.75);
-    beam(W * 0.30, H * 0.08, -0.55, 520, 60, 0.55);
-    beam(W * 0.62, H * 0.62, -0.30, 700, 90, 0.35);
-
-    // subtle vignette
-    const v = g.createRadialGradient(W/2, H/2, H*0.35, W/2, H/2, H*0.85);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, 'rgba(60,64,70,0.18)');
-    g.fillStyle = v; g.fillRect(0, 0, W, H);
-
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }
-  scene.background = makeBackground();
+  /* ---------- Background: moving silhouettes of light, drawn behind the glass ---------- */
+  // A screen filling quad, so the waves are also seen through the glass. Colours are written as sRGB.
+  const sky = { uTime: { value: 0 }, uScroll: { value: 0 }, uAspect: { value: 1 }, uMouse: { value: new THREE.Vector2() } };
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: sky, depthTest: false, depthWrite: false, toneMapped: false,
+    vertexShader: WAVE_VERTEX,
+    fragmentShader: WAVE_FRAGMENT
+  }));
+  backdrop.renderOrder = -1;
+  backdrop.frustumCulled = false;
+  scene.add(backdrop);
 
   /* ---------- Studio environment (what the glass reflects) ---------- */
   function makeEnvironment() {
@@ -105,9 +84,9 @@ if (renderer) {
     panel(14, 2, bright(0xffffff, 9),  [ 0, -6,  9]);
     panel(6, 10, bright(0xffffff, 8),  [ 0,  3, -12]);
     // dark panel -> silver, contrasting edges on the glass
-    panel(5, 14, bright(0x1b1d20, 1),  [-12, 0, -2]);
-    panel(4, 12, bright(0x2a2d31, 1),  [ 11, -1, -6]);
-    panel(16, 3, bright(0x22252a, 1),  [  0, -9, -4]);
+    panel(7, 15, bright(0x1b1d20, 1),  [-12, 0, -2]);
+    panel(6, 13, bright(0x2a2d31, 1),  [ 11, -1, -6]);
+    panel(16, 4, bright(0x22252a, 1),  [  0, -9, -4]);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const rt = pmrem.fromScene(env, 0.02);
@@ -115,50 +94,6 @@ if (renderer) {
     return rt.texture;
   }
   scene.environment = makeEnvironment();
-
-  /* ---------- Glass ribbon geometry ---------- */
-  // One ribbon = a superellipse cross section swept around a circle, with a twist.
-  function ribbonFrame(th, twist, phase) {
-    const c = Math.cos(th), s = Math.sin(th);
-    const a = twist * th + phase, ca = Math.cos(a), sa = Math.sin(a);
-    return {
-      c, s,
-      d: [ca * c,  ca * s,  sa],   // width direction
-      e: [-sa * c, -sa * s, ca]    // thickness direction
-    };
-  }
-
-  function ribbonGeometry({ R, w, h, twist, phase, seg = 420, rad = 44, n = 3.4 }) {
-    const pos = new Float32Array(seg * rad * 3);
-    let k = 0;
-    for (let i = 0; i < seg; i++) {
-      const th = (i / seg) * Math.PI * 2;
-      const f = ribbonFrame(th, twist, phase);
-      for (let j = 0; j < rad; j++) {
-        const p = (j / rad) * Math.PI * 2;
-        const cp = Math.cos(p), sp = Math.sin(p);
-        const u = Math.sign(cp) * Math.pow(Math.abs(cp), 2 / n) * w;
-        const v = Math.sign(sp) * Math.pow(Math.abs(sp), 2 / n) * h;
-        pos[k++] = R * f.c + f.d[0] * u + f.e[0] * v;
-        pos[k++] = R * f.s + f.d[1] * u + f.e[1] * v;
-        pos[k++] = f.d[2] * u + f.e[2] * v;
-      }
-    }
-    const idx = [];
-    for (let i = 0; i < seg; i++) {
-      const i2 = (i + 1) % seg;
-      for (let j = 0; j < rad; j++) {
-        const j2 = (j + 1) % rad;
-        const a = i * rad + j, b = i2 * rad + j, c = i2 * rad + j2, d = i * rad + j2;
-        idx.push(a, b, d, b, c, d);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    return geo;
-  }
 
   /* ---------- Glass material ---------- */
   const glass = new THREE.MeshPhysicalMaterial({
@@ -184,6 +119,36 @@ if (renderer) {
   });
   const bubbleGeo = new THREE.SphereGeometry(1, 12, 10);
 
+  /* ---------- Shapes: every one is 3 ribbons with the same vertex layout, so they morph ---------- */
+  const SEG = 420, RAD = 44, TAU = Math.PI * 2;
+  const phaseOf = i => (i / CONFIG.ribbons) * TAU;
+  const circle = (R, x = 0, y = 0, z = 0, plane = 'xy') => t => {
+    const c = Math.cos(t * TAU) * R, s = Math.sin(t * TAU) * R;
+    return plane === 'xy' ? [x + c, y + s, z] : plane === 'xz' ? [x + c, y, z + s] : [x, y + s, z + c];
+  };
+  const card = (w, h, x, y, z) => t => {
+    const p = v => Math.sign(v) * Math.abs(v) ** 0.35;
+    return [x + p(Math.cos(t * TAU)) * w, y + p(Math.sin(t * TAU)) * h, z];
+  };
+  function ribbon(path, w, h, twist, matrix) {
+    const data = sweepData({ path, seg: SEG, rad: RAD, section: sup(w, h, 3.4), twist });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.pos, 3));
+    geo.setIndex(new THREE.BufferAttribute(data.idx, 1));
+    if (matrix) geo.applyMatrix4(matrix);
+    geo.computeVertexNormals();
+    return { geo, sample: data.sample };
+  }
+
+  // One entry per .slot on the page, in page order. tilt = resting angle, part(i) = ribbon i.
+  const SHAPES = [
+    { tilt: 0.15, part: i => ribbon(t => [Math.cos(t * TAU) * 1.65, Math.sin(2 * t * TAU) * 0.55 + (i - 1) * 0.36, Math.sin(t * TAU) * 0.5], 0.26, 0.06, u => u * TAU) },
+    { tilt: 0.3,  part: i => ribbon(circle(0.85, (i - 1) * 0.95, 0, 0, i === 1 ? 'xz' : 'xy'), 0.2, 0.14) },
+    { tilt: 0.25, part: i => ribbon(circle(1.4, 0, 0, 0, ['xy', 'xz', 'yz'][i]), 0.26, 0.07) },
+    { tilt: 0.2,  part: i => ribbon(card(1.15, 0.75, (i - 1) * 0.35, (1 - i) * 0.35, (i - 1) * 0.55), 0.14, 0.06) },
+    { tilt: 0.55, part: i => ribbon(circle(0.95, 0, (i - 1) * 0.62, 0, 'xz'), 0.38, 0.14) }
+  ];
+
   /* ---------- Assemble the object ---------- */
   const hole = new THREE.Group();   // the whole sculpture
   scene.add(hole);
@@ -193,34 +158,28 @@ if (renderer) {
 
   const ribbons = [];
   for (let i = 0; i < CONFIG.ribbons; i++) {
-    const phase = (i / CONFIG.ribbons) * Math.PI * 2;
-    const geo = ribbonGeometry({
-      R: CONFIG.ringRadius, w: CONFIG.ribbonWidth, h: CONFIG.ribbonThickness,
-      twist: CONFIG.twist, phase
-    });
-    const mesh = new THREE.Mesh(geo, glass);
-    const pivot = new THREE.Group();
-    pivot.rotation.z = (i / CONFIG.ribbons) * Math.PI * 2;
-    mesh.rotation.x = CONFIG.tilt;
-    pivot.add(mesh);
-    spin.add(pivot);
-    ribbons.push({ pivot, mesh });
+    const matrix = new THREE.Matrix4().makeRotationZ(phaseOf(i)).multiply(new THREE.Matrix4().makeRotationX(CONFIG.tilt));
+    const base = ribbon(circle(CONFIG.ringRadius), CONFIG.ribbonWidth, CONFIG.ribbonThickness,
+      u => CONFIG.twist * u * TAU + phaseOf(i), matrix);
+    const targets = SHAPES.map(s => s.part(i).geo);
+    base.geo.morphAttributes.position = targets.map(g => g.getAttribute('position'));
+    base.geo.morphAttributes.normal = targets.map(g => g.getAttribute('normal'));
+    const mesh = new THREE.Mesh(base.geo, glass);
+    mesh.frustumCulled = false;
+    spin.add(mesh);
 
-    // small bubbles inside the ribbon
+    // small bubbles inside the ribbon (ring shape only)
+    const air = new THREE.Group();
+    mesh.add(air);
     for (let b = 0; b < CONFIG.bubblesPerRibbon; b++) {
-      const th = Math.random() * Math.PI * 2;
-      const f = ribbonFrame(th, CONFIG.twist, phase);
       const u = (Math.random() - 0.5) * CONFIG.ribbonWidth * 1.5;
       const v = (Math.random() - 0.5) * CONFIG.ribbonThickness * 1.1;
       const bm = new THREE.Mesh(bubbleGeo, bubbleMat);
-      bm.position.set(
-        CONFIG.ringRadius * f.c + f.d[0] * u + f.e[0] * v,
-        CONFIG.ringRadius * f.s + f.d[1] * u + f.e[1] * v,
-        f.d[2] * u + f.e[2] * v
-      );
+      bm.position.set(...base.sample(Math.random(), u, v)).applyMatrix4(matrix);
       bm.scale.setScalar(0.006 + Math.random() * 0.014);
-      mesh.add(bm);
+      air.add(bm);
     }
+    ribbons.push({ mesh, air });
   }
 
   /* ---------- Light and floor reflection ---------- */
@@ -281,44 +240,89 @@ if (renderer) {
 
   /* ---------- Responsive layout ---------- */
   function layout() {
-    const w = hero.clientWidth, h = hero.clientHeight;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    const wide = camera.aspect > 1.15;
-    camera.fov = wide ? 33 : 40;
+    camera.fov = camera.aspect > 1.15 ? 33 : 40;
     camera.updateProjectionMatrix();
-    place();
   }
+  layout();
+  new ResizeObserver(layout).observe(canvas);
+  window.addEventListener('resize', layout);
 
   // 0 while loading (ring in the middle, around the logo), 1 in its place on the page.
   const loader = document.getElementById('loader');
   const intro = !!loader && hero.clientWidth > 0 && !reduceMotion;
   let settle = intro ? 0 : 1, settling = !intro, settleStart = null;
   let appear = intro ? 0 : 1, appearStart = null; // the ring grows in while the cover fades
-  function place() {
-    const wide = camera.aspect > 1.15;
-    const e = settle * settle * (3 - 2 * settle);
-    hole.position.set(wide ? CONFIG.offsetXDesktop * e : 0, wide ? 0 : -1.7 * e, 0);
-    const grow = 1 - (1 - appear) ** 3;
-    hole.scale.setScalar((wide ? 1 : 0.72) * (0.78 + 0.22 * grow));
-    floor.position.x = hole.position.x;
-    floor.position.y = hole.position.y - 1.95 * hole.scale.x;
-    floor.scale.setScalar(hole.scale.x);
-  }
-  layout();
-  new ResizeObserver(layout).observe(hero);
 
-  /* ---------- Interaction: drag and cursor parallax ---------- */
+  /* ---------- Where the object is: driven by the scroll position of the open page ---------- */
+  const right = new THREE.Vector3(), up = new THREE.Vector3();
+  const smooth = x => x * x * (3 - 2 * x);
+
+  function place() {
+    const page = document.querySelector('.page:not([hidden])');
+    if (!page) return null;
+    const vw = canvas.clientWidth, vh = canvas.clientHeight;
+    const wide = camera.aspect > 1.15;
+    const perPx = 2 * camera.position.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / vh;
+    const end = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+
+    // a stop is the home hero or a .slot. at = scroll position where it is centred (reachable).
+    const stops = [];
+    if (page.dataset.r === 'home') {
+      const hr = hero.getBoundingClientRect();
+      stops.push({
+        at: 0, shape: 0,
+        x: vw / 2 + (wide ? CONFIG.offsetXDesktop / perPx : 0),
+        y: hr.top + hr.height / 2 + (wide ? hr.height * 0.035 : 1.7 / perPx),
+        scale: wide ? 0.86 : 0.66
+      });
+    }
+    for (const el of page.querySelectorAll('.slot')) {
+      const r = el.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      const at = stops.length ? Math.min(end, Math.max(0, scrollY + y - vh / 2)) : 0;
+      stops.push({ at, shape: +el.dataset.shape, x: r.left + r.width / 2, y, scale: r.width * perPx / 3.7 });
+    }
+    if (!stops.length) return null;
+
+    let i = 0;
+    while (i < stops.length - 2 && scrollY >= stops[i + 1].at) i++;
+    const a = stops[i], b = stops[i + 1] || a;
+    const f = THREE.MathUtils.clamp((scrollY - a.at) / Math.max(1, b.at - a.at), 0, 1);
+    // rest on each stop, move in the middle part of the way
+    const k = reduceMotion ? Math.round(f) : smooth(THREE.MathUtils.clamp((f - 0.15) / 0.7, 0, 1));
+    const mix = THREE.MathUtils.lerp;
+    // after the last stop the object scrolls away with it
+    const x = mix(a.x, b.x, k), y = mix(a.y, b.y, k), scale = mix(a.scale, b.scale, k);
+
+    const e = smooth(settle), grow = 1 - (1 - appear) ** 3;
+    right.setFromMatrixColumn(camera.matrixWorld, 0);
+    up.setFromMatrixColumn(camera.matrixWorld, 1);
+    hole.position.set(0, 0, 0)
+      .addScaledVector(right, (x - vw / 2) * perPx * e)
+      .addScaledVector(up, (vh / 2 - y) * perPx * e);
+    hole.scale.setScalar(scale * (0.78 + 0.22 * grow));
+    floor.position.set(hole.position.x, hole.position.y - 1.95 * hole.scale.x, hole.position.z);
+    floor.scale.setScalar(hole.scale.x);
+
+    return { a: a.shape, b: b.shape, k, off: y < -vh * 0.6 || y > vh * 1.6 };
+  }
+
+  /* ---------- Interaction: drag (hero only) and cursor parallax ---------- */
   let dragging = false, lastX = 0, lastY = 0;
   let dragY = 0, dragX = 0, velY = 0;
   let mx = 0, my = 0;
 
-  canvas.addEventListener('pointerdown', e => {
+  hero.addEventListener('pointerdown', e => {
+    if (e.target.closest('a,button')) return;
+    if (e.pointerType === 'mouse') e.preventDefault();
     dragging = true; lastX = e.clientX; lastY = e.clientY;
-    canvas.setPointerCapture(e.pointerId);
+    hero.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener('pointermove', e => {
+  hero.addEventListener('pointermove', e => {
     if (dragging) {
       const dx = e.clientX - lastX, dy = e.clientY - lastY;
       lastX = e.clientX; lastY = e.clientY;
@@ -328,8 +332,8 @@ if (renderer) {
     }
   });
   const endDrag = () => { dragging = false; };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
+  hero.addEventListener('pointerup', endDrag);
+  hero.addEventListener('pointercancel', endDrag);
   window.addEventListener('pointermove', e => {
     mx = (e.clientX / window.innerWidth) * 2 - 1;
     my = (e.clientY / window.innerHeight) * 2 - 1;
@@ -337,37 +341,54 @@ if (renderer) {
 
   /* ---------- Animation ---------- */
   const clock = new THREE.Clock();
-  let visible = true;
-  new IntersectionObserver(([en]) => { visible = en.isIntersecting; }, { threshold: 0 }).observe(hero);
-
+  const free = new THREE.Euler(-0.18, 0, 0), still = new THREE.Euler();
+  const qFree = new THREE.Quaternion(), qStill = new THREE.Quaternion();
+  const tiltOf = s => s ? SHAPES[s - 1].tilt : 0;
   let auto = 0;
   function frame() {
     requestAnimationFrame(frame);
-    if (!visible) return;
     const t = clock.getElapsedTime();
     if (appear < 1) {
       appearStart ??= t;
       appear = Math.min(1, (t - appearStart) / 1.8);
-      place();
     }
     if (settling && settle < 1) {
       settleStart ??= t;
       settle = Math.min(1, (t - settleStart) / 1.1); // seconds, at any frame rate
-      place();
     }
+
+    sky.uTime.value = reduceMotion ? 0 : t;
+    sky.uScroll.value = scrollY / canvas.clientHeight;
+    sky.uAspect.value = camera.aspect;
+    if (!reduceMotion) sky.uMouse.value.lerp({ x: mx, y: my }, 0.05);
+    const at = place();
+    const { a, b, k, off } = at || { a: 0, b: 0, k: 0, off: true };
+    hole.visible = floor.visible = !off;
+
+    // morph between the shapes of the two stops; shape 0 is the ring itself
+    const away = 1 - (a ? 0 : 1 - k) - (b ? 0 : k);
+    ribbons.forEach(({ mesh, air }, n) => {
+      const w = mesh.morphTargetInfluences;
+      w.fill(0);
+      if (a) w[a - 1] += 1 - k;
+      if (b) w[b - 1] += k;
+      air.visible = away < 0.05;
+      if (!reduceMotion) mesh.rotation.z = Math.sin(t * 0.35 + n * 2.1) * 0.12 * (1 - away);
+    });
 
     if (!reduceMotion) auto += CONFIG.autoRotate * 0.016;
     if (!dragging) { velY *= 0.94; dragY += velY * 0.5; }
+    free.y += ((auto + dragY) - free.y) * 0.08;
+    free.x += ((-0.18 + dragX + my * 0.12) - free.x) * 0.06;
+    free.z = Math.sin(t * 0.4) * 0.05 + mx * 0.05;
 
-    spin.rotation.y += ((auto + dragY) - spin.rotation.y) * 0.08;
-    spin.rotation.x += ((-0.18 + dragX + my * 0.12) - spin.rotation.x) * 0.06;
-    spin.rotation.z = Math.sin(t * 0.4) * 0.05 + mx * 0.05;
+    // the ring spins freely; the other shapes only sway so they stay readable
+    still.set(THREE.MathUtils.lerp(tiltOf(a), tiltOf(b), k),
+      reduceMotion ? 0 : Math.sin(t * 0.4) * 0.45 + mx * 0.15, 0);
+    spin.quaternion.slerpQuaternions(qFree.setFromEuler(free), qStill.setFromEuler(still), away);
 
-    if (!reduceMotion) {
-      ribbons.forEach((r, i) => { r.mesh.rotation.z = Math.sin(t * 0.35 + i * 2.1) * 0.12; });
-      hole.children[0].position.y = Math.sin(t * 0.8) * 0.05;
-      floor.material.opacity = 0.9 + Math.sin(t * 0.8) * 0.1;
-    }
+    if (!reduceMotion) spin.position.y = Math.sin(t * 0.8) * 0.05;
+    floor.material.opacity = (0.9 + Math.sin(t * 0.8) * 0.1) * (1 - away) * 0.16;   // faint: a bright floor glow looks like a stain on dark blue
     floor.rotation.z = t * 0.03;
 
     renderer.render(scene, camera);

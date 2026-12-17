@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const RENDER = 1440, RENDER_W = 2400;        // largest backing size of one tile (px)
+const RENDER = 1440, RENDER_W = 3000;        // largest backing size of one tile (px)
 
 // ---- GLASS SETTINGS (tweak here) ----
 const BODY_TINT     = 0xf2f6f9;  // glass body colour; darker reads stronger
@@ -102,6 +102,7 @@ const circlePath = (R, plane = 'xy') => t => {
   return plane === 'xy' ? [c, s, 0] : [c, 0, s];
 };
 /*PURE-END*/
+export { sweepData, sup };
 
 /* ============================================================
    RENDERER, ENVIRONMENT, MATERIAL (shared by all assets)
@@ -468,7 +469,7 @@ A.heroRing = () => {
   return g;
 };
 
-// Layer 1: stacked square plates
+// Stacked square plates
 A.plates = () => {
   const g = new THREE.Group();
   [-0.6, -0.2, 0.2, 0.6].forEach((y, i) => {
@@ -589,7 +590,7 @@ A.escrowSphere = () => {
   return g;
 };
 
-// Architecture: Buyer/Seller -> SPUK L1 -> Escrow/Verification/Settlement
+// Architecture: Buyer/Seller -> SpukEscrow -> Escrow/Verification/Settlement
 A.archFlow = () => {
   const g = new THREE.Group();
   [0.95, -0.95].forEach(y => { const s = new THREE.Mesh(new THREE.SphereGeometry(0.5, 48, 32), glass); s.position.set(-4.3, y, 0); g.add(s); });
@@ -634,9 +635,8 @@ A.waveWide = () => {
       path: t => { const a = t * Math.PI * 2 * 1.6 + ph; return [(t - 0.5) * 17, dy + 0.62 * Math.sin(a), 0.5 * Math.cos(a) * dir]; },
       closed: false, seg: 460, rad: 40, section: sup(w, 0.06, 2.4), twist: t => t * Math.PI * 1.7 + ph
     });
-    g.add(m); bubbles(m, alongRibbon(m, w, .06), 60, 160 + i, .01, .04);
+    g.add(m);
   });
-  bubbles(g, r => [(r() - .5) * 16, (r() - .5) * 2.6, (r() - .5) * 1.4], 16, 170, .03, .09);
   return g;
 };
 
@@ -739,7 +739,8 @@ if (glOK) {
     el.appendChild(cv);
     const t = {
       el, cv, ctx: cv.getContext('2d'), cw: 0, ch: 0, ar,
-      bg: el.closest('.cell,.crow') ? '#ffffff' : '#eef0f2',   // same as the surface in globals.css
+      bg: el.closest('.cell,.crow') ? '#111a31'   // same as the surface in globals.css
+        : '#000000',   // keyed to transparent by #tilekey, so the waves show around
       asset: d.a, v: +d.v || 1, dist: +d.dist || 0,
       speed: reduceMotion ? 0 : (d.sp !== undefined ? +d.sp : 0.25),
       mode: d.mode || 'spin', rx: +d.rx || 0, zoom: +d.zoom || 1,

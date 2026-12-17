@@ -73,11 +73,6 @@ footer{padding:50px 4vw;display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:3
 
 /* scroll system */
 #prog{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--blue);transform-origin:0 50%;transform:scaleX(0);pointer-events:none;opacity:.85}
-.page .rvx{opacity:0;translate:0 30px;transition:opacity .95s cubic-bezier(.22,.8,.24,1) var(--d,0s),translate .95s cubic-bezier(.22,.8,.24,1) var(--d,0s),scale .95s cubic-bezier(.22,.8,.24,1) var(--d,0s)}
-.page .rvx.rv-h{translate:0 44px;transition-duration:1.2s}
-.page .rvx.rv-c{translate:0 26px;scale:.985}
-.page .rvx.rv-3{translate:0 56px;scale:.93;transition-duration:1.5s,1.8s,1.8s}
-.page .rvx.in{opacity:1;translate:0 0;scale:1}
 .ghost,.fv{will-change:translate}
 @media(prefers-reduced-motion:reduce){.page{animation:none}#prog{display:none}}
 
@@ -135,10 +130,10 @@ footer{background:linear-gradient(transparent,rgba(255,255,255,.55))}
 
 /* ============================================================
    v2: 3D glass asset system
-   A flat studio stage (#eef0f2), so every glass tile blends into
+   A flat studio stage (#fafafa), so every glass tile blends into
    the page without a visible box edge.
    ============================================================ */
-:root{--bg:#eef0f2;--line:#d9dbdf}
+:root{--bg:#fafafa;--line:#d9dbdf}
 body{background:var(--bg)}
 body::before,body::after{content:none}
 nav{position:fixed;top:10px;left:3vw;right:3vw;margin:0}
@@ -146,10 +141,12 @@ nav{position:fixed;top:10px;left:3vw;right:3vw;margin:0}
 .page[data-r="home"]{padding-top:0}
 
 /* ---- HERO (glass torus from SPUK Hero) ---- */
-.page .hero.stage{position:relative;display:block;min-height:100vh;min-height:100svh;padding:0;margin:0 -4vw;overflow:hidden;background:linear-gradient(180deg,#f3f3f4,#d9dadd)}
-.stage #c-hero{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y}
-.stage #c-hero:active{cursor:grabbing}
-.stage::after{content:"";position:absolute;inset:auto 0 0 0;height:26%;background:linear-gradient(transparent,var(--bg));pointer-events:none;z-index:1}
+.page .hero.stage{position:relative;display:block;min-height:100vh;min-height:100svh;padding:0;margin:0 -4vw;overflow:hidden;cursor:grab;touch-action:pan-y}
+.page .hero.stage:active{cursor:grabbing}
+/* one fixed canvas behind the page: the glass object travels and morphs while scrolling */
+#c-hero{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:-1;pointer-events:none}
+.slot{width:100%;max-width:620px;aspect-ratio:1;margin:0 auto}
+@media(max-width:860px){.slot{max-width:460px}}
 .hero-ui{position:relative;z-index:2;min-height:inherit;display:flex;flex-direction:column;justify-content:center;padding:104px 4vw 96px;pointer-events:none}
 .hero-ui a,.hero-ui button{pointer-events:auto}
 .stage .copy{max-width:min(37em,54%)}
@@ -315,7 +312,7 @@ h1,h2{background:none;color:var(--ink);-webkit-text-fill-color:currentColor}
 
 /* Loading screen: a plain cover with the logo, then the hero's 3D ring behind it. */
 #loader{position:fixed;inset:0;z-index:100;display:grid;place-items:center;transition:opacity .7s ease,visibility 0s .7s}
-#loader::before{content:"";position:absolute;inset:0;background:linear-gradient(#f3f3f4,#d9dadd);transition:opacity 1.4s ease}
+#loader::before{content:"";position:absolute;inset:0;background:linear-gradient(#fcfcfc,#f4f4f5);transition:opacity 1.4s ease}
 #loader img{position:relative;width:92px;height:92px;animation:loaderTurn 1.8s cubic-bezier(.65,0,.35,1) infinite}
 #loader.see::before{opacity:0}
 #loader.done{opacity:0;visibility:hidden;pointer-events:none}
@@ -323,3 +320,127 @@ body:has(#loader:not(.done)) nav,body:has(#loader:not(.done)) .hero-ui{opacity:0
 nav,.hero-ui{transition:opacity .8s ease .25s}
 @keyframes loaderTurn{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#loader img{animation:none}}
+/* App and Explorer forms */
+.app{padding:22px;overflow-x:auto}.app .row{margin-top:14px}
+.app label{display:block;margin-top:14px;font-size:13px;color:var(--mute)}
+.app input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px;color:var(--ink);background:#fff}
+.app .addr,.app .note{overflow-wrap:anywhere;max-width:none;font-size:13px;margin-top:12px}
+.app .note:not(:empty){padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:var(--ink)}
+.app .btn:disabled{opacity:.45;cursor:not-allowed}
+/* Home hero on the dark blue background: light lettering. */
+.page .hero.stage h1{color:#fff;-webkit-text-fill-color:#fff}
+.page .hero.stage h1 .blue,.page .hero.stage .sub{color:#7fa8ff;-webkit-text-fill-color:#7fa8ff}
+.page .hero.stage .lead{color:#d5dcec}
+.page .hero.stage .kick{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);box-shadow:none;color:#d5dcec}
+.page .hero.stage .kick b{color:#fff}
+.page .hero.stage .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.4);color:#fff}
+.page .hero.stage .btn.pri{background:#fff;border-color:#fff;color:#0b1020}
+.page .hero.stage .btn:hover{background:#1f5fd1;border-color:#1f5fd1;color:#fff}
+.page .hero.stage .hint{color:#dbe4f7}
+.page .mq{background:rgba(255,255,255,.86)}
+.page .hero.stage.nogl{background:linear-gradient(#060a16,#1f3a70)}
+/* Dark glass navbar over the hero. */
+nav.dark,nav.dark.sc{background:rgba(10,16,34,.55);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border-color:rgba(255,255,255,.16);box-shadow:0 14px 40px -22px rgba(0,0,0,.7)}
+nav.dark .logo{color:#fff}nav.dark .logo img{filter:brightness(0) invert(1)}
+nav.dark #burger{color:#fff;border-color:rgba(255,255,255,.4);background:none}
+@media(min-width:1001px){
+  nav.dark #links a{color:#c3cde4}
+  nav.dark #links a:hover{color:#fff;background:rgba(255,255,255,.1)}
+  nav.dark #links a.on{color:#fff;background:rgba(255,255,255,.14);box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+  nav.dark #links a.xl{background:#fff;color:#0b1020}
+  nav.dark #links a.xl:hover{background:#1f5fd1;color:#fff}
+}
+/* The whole site is dark. #070c1a and #111a31 are also used by hero.js and tiles.js. */
+body:not(.a.b.c){
+  --bg:#070c1a;--ink:#eef2fb;--mute:#aab4cc;--line:#222d4a;
+  .cell,.box,.cell.tc{background:#111a31;border-color:transparent;box-shadow:0 0 0 1px #26345a}
+  .cell:hover,.cell.tc:hover{box-shadow:0 0 0 1px #3f63b8}
+  .cell::before{background:none}
+  .cell .cv{background:#111a31}
+  a.cell::before{background:#1a2644;box-shadow:0 0 0 1px #2c3c66}
+  h2 .blue{color:#7fa8ff;-webkit-text-fill-color:#7fa8ff}
+  .tag{color:#9dbcff;background:rgba(127,168,255,.12);border-color:rgba(127,168,255,.35)}
+  .tcs .tag{background:rgba(7,12,26,.75)}
+  .btn{color:#fff;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.4)}
+  .btn.pri{color:#0b1020;background:#fff;border-color:#fff}
+  .btn:hover{color:#fff;background:#1f5fd1;border-color:#1f5fd1}
+  .mq{background:rgba(255,255,255,.05);border-color:#222d4a}
+  footer{background:#070c1a}
+  #links{background:transparent}
+  @media(max-width:1000px){
+    #links{background:#0b1226}
+    nav.dark #links a{color:#c3cde4}
+  }
+}
+/* The loading cover is dark too, so the dark home page does not flash in. */
+#loader::before{background:#070c1a}
+#loader img{filter:brightness(0) invert(1)}
+/* The closing ribbon paints its own flat dark square: let the moving waves show around it. */
+/* Main buttons on the dark theme: SPUK blue instead of plain white. */
+body:not(.a.b.c) .page .btn.pri,
+.page .hero.stage .btn.pri,
+nav.dark #links a.xl{background:linear-gradient(180deg,#3a6fe0,#2450b4);border-color:#5a86e8;color:#fff}
+body:not(.a.b.c) .page .btn.pri:hover,
+.page .hero.stage .btn.pri:hover,
+nav.dark #links a.xl:hover{background:linear-gradient(180deg,#4b82f2,#2d60cc);border-color:#8fb0ff;color:#fff}
+/* Closing section: a lower, thinner, blue ribbon, with the heading above it in a soft blue light.
+   The canvas is only squashed vertically, so the ribbon ends stay off screen. */
+body:not(.a.b.c) .cta>div{transform:translateY(-12vh)}
+body:not(.a.b.c) .cta>div::before{content:"";position:absolute;inset:-60% -40%;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(52,104,220,.32),transparent)}
+/* X button in black, then the wallet button. */
+nav #links a.xl,nav.dark #links a.xl{background:#000;border:1px solid rgba(255,255,255,.22);color:#fff}
+nav #links a.xl:hover,nav.dark #links a.xl:hover{background:#1c1f27;border-color:rgba(255,255,255,.45);color:#fff}
+.wbtn{flex:none;margin-left:2px;padding:10px 18px;border-radius:999px;border:1px solid #5a86e8;background:linear-gradient(180deg,#3a6fe0,#2450b4);color:#fff;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.wbtn:hover{background:linear-gradient(180deg,#4b82f2,#2d60cc)}
+@media(min-width:1001px){nav{width:min(1340px,96vw)}#links a,nav.dark #links a{padding-left:11px;padding-right:11px}#links a.on{padding-left:24px}#links a.xl,nav.dark #links a.xl{padding:0}}
+@media(min-width:1001px) and (max-width:1200px){.logo span{display:none}#links a{letter-spacing:.06em}}
+@media(max-width:1000px){.wbtn{padding:8px 12px;font-size:12px}}
+/* Surfaces and lettering that only the other pages use. */
+body:not(.a.b.c){
+  --blue:#4d82f0;
+  .crow,.dash,pre,.flow span,.step,.step.on,details{background:#111a31;box-shadow:0 0 0 1px #26345a}
+  .step.on{box-shadow:0 0 0 1px #5a86e8}
+  .crow .cv{background:#111a31}
+  h1 .blue,h2 .blue{color:#7fa8ff;-webkit-text-fill-color:#7fa8ff}
+  .ghost{background:linear-gradient(rgba(160,185,255,.14),rgba(160,185,255,0) 92%);-webkit-background-clip:text;background-clip:text}
+  select,.app input{background:#0b1226;color:var(--ink);border-color:#2c3c66}
+  .tabs button.on{background:#2450b4;color:#fff}
+  .pill{background:#1c2746;color:#c3cde4}.pill.ok{background:#16305e;color:#9dbcff}.pill.w{background:#3a2c14;color:#f0c680}
+  .lbl{color:#eef2fb}.lbl small{color:#aab4cc}.lbl.pill{background:none}
+  .chk{color:#c3cde4}
+}
+/* Current page in the navbar: room for the blue dot, which was drawn over the first letter. */
+@media(min-width:1001px){#links a.on,nav.dark #links a.on{padding-left:26px}}
+@media(min-width:1081px){.logo span{display:inline}}
+
+/* Wallet button: a dark pill inside a turning ring of blue light. */
+@property --ring{syntax:"<angle>";inherits:false;initial-value:0deg}
+.wbtn,.wbtn:hover{position:relative;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 24px;border:0;font-size:14px;background:linear-gradient(#252d38,#141922 55%,#0f131a);box-shadow:0 10px 30px -12px rgba(0,0,0,.9),0 0 26px -8px rgba(61,123,255,.6),inset 0 1px 0 rgba(255,255,255,.1);transition:transform .2s,box-shadow .3s}
+.wbtn::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--ring),#0a1a4a,#2f6bff 40deg,#fff 55deg,#2f6bff 75deg,#0a1a4a 130deg,#4d82f0 200deg,#dbe6ff 225deg,#2450b4 260deg,#0a1a4a);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:ring 4s linear infinite}
+.wbtn::after{content:"\25B6";font-size:9px}
+.wbtn:hover{transform:translateY(-1px);box-shadow:0 12px 32px -12px rgba(0,0,0,.9),0 0 34px -6px rgba(61,123,255,.85),inset 0 1px 0 rgba(255,255,255,.14)}
+@keyframes ring{to{--ring:360deg}}
+@media(max-width:1000px){.wbtn,.wbtn:hover{height:36px;padding:0 14px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){.wbtn::before{animation:none}}
+
+/* Main hero button: the same turning ring as the wallet button. */
+:is(#hero,.cta) a.btn.ring{position:relative;display:inline-flex;align-items:center;gap:9px;border:0;color:#fff;background:linear-gradient(#252d38,#141922 55%,#0f131a);box-shadow:0 10px 30px -12px rgba(0,0,0,.9),0 0 26px -8px rgba(61,123,255,.6),inset 0 1px 0 rgba(255,255,255,.1)}
+:is(#hero,.cta) a.btn.ring::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--ring),#0a1a4a,#2f6bff 40deg,#fff 55deg,#2f6bff 75deg,#0a1a4a 130deg,#4d82f0 200deg,#dbe6ff 225deg,#2450b4 260deg,#0a1a4a);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:ring 4s linear infinite}
+:is(#hero,.cta) a.btn.ring::after{content:"\25B6";font-size:9px}
+:is(#hero,.cta) a.btn.ring:hover{box-shadow:0 12px 32px -12px rgba(0,0,0,.9),0 0 36px -6px rgba(61,123,255,.85),inset 0 1px 0 rgba(255,255,255,.14)}
+@media(prefers-reduced-motion:reduce){:is(#hero,.cta) a.btn.ring::before{animation:none}}
+/* Closing ribbon: full size, black keyed to transparent (no square behind it), tinted blue. */
+body:not(.a.b.c) .cta .cv{background:transparent}
+body:not(.a.b.c) .cta .cv canvas{filter:url(#ribbonkey);transform:translateY(16%);opacity:.9}
+.cta h2{text-shadow:0 2px 24px rgba(5,10,24,.85)}
+body:not(.a.b.c) .cta .cv canvas{-webkit-mask:linear-gradient(transparent,#000 30%,#000 90%,transparent);mask:linear-gradient(transparent,#000 30%,#000 90%,transparent)}
+/* Quiet hover for the secondary buttons: brighter glass and a light edge, no solid blue. */
+.btn{transition:background .3s,border-color .3s,box-shadow .3s,transform .3s}
+main:not(#_) .btn:not(.ring):not(.pri):hover{background:rgba(255,255,255,.14);border-color:rgba(190,212,255,.75);color:#fff;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 28px -14px rgba(77,130,240,.75)}
+/* No scroll progress line under the navbar. */
+nav #prog{display:none}
+/* Moving waves behind every page, and 3D tiles without a square of their own behind them. */
+body:not(.a.b.c) .cv:not(.cta .cv,.cell .cv,.crow .cv){background:transparent}
+.cv:not(.cta .cv,.cell .cv,.crow .cv) canvas{filter:url(#tilekey)}
+/* 3D stops on the other pages. */
+.ph .slot{max-width:520px}

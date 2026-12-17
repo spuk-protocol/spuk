@@ -1,0 +1,218 @@
+// App and Explorer pages: real calls to SpukEscrow (Buyer confirms mode, ETH only).
+// The contract and chain come from public/deployment.json. Without it both pages say so.
+// No key, task secret or task content is stored or sent anywhere except to the chain as a digest.
+
+import {
+  BaseError, concatHex, createPublicClient, createWalletClient, custom, defineChain, formatEther, http, isAddress,
+  keccak256, parseAbi, parseEther, parseEventLogs, stringToHex, zeroAddress,
+} from 'viem';
+
+const abi = parseAbi([
+  'function createTask(address seller, address token, uint256 amount, bytes32 termsHash, uint64 deadline) payable returns (uint256)',
+  'function deliver(uint256 id, bytes32 resultDigest)',
+  'function release(uint256 id)',
+  'function dispute(uint256 id) payable',
+  'function expire(uint256 id)',
+  'function withdraw(address token)',
+  'function bondBps() view returns (uint16)',
+  'function taskCount() view returns (uint256)',
+  'function credit(address token, address account) view returns (uint256)',
+  'function tasks(uint256) view returns (address buyer, address seller, address token, uint256 amount, uint256 bond, bytes32 termsHash, bytes32 resultDigest, uint64 deadline, uint8 state)',
+  'event Created(uint256 indexed id, address indexed buyer, address indexed seller, address token, uint256 amount, bytes32 termsHash)',
+  'error NotAllowed()',
+  'error BadValue()',
+  'error TransferFailed()',
+]);
+const STATES = ['None', 'Open', 'Delivered', 'Disputed', 'Closed', 'Sealed', 'Committed', 'Assigned', 'Revealing', 'Escalated'];
+// The contracts are not audited, so only test chains are accepted.
+const TEST_CHAINS = { 31337: 'Local chain', 46630: 'Robinhood testnet' };
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+
+const $ = (s) => document.querySelector(s);
+const short = (v) => `${v.slice(0, 6)}…${v.slice(-4)}`;
+const digest = (text, secret) => keccak256(concatHex([stringToHex(text), secret]));
+const say = (text) => { $('#aout').textContent = text; };
+
+let deployment, chain, reader, wallet;
+
+async function load() {
+  try {
+    const d = await (await fetch('/deployment.json', { cache: 'no-store' })).json();
+    if (!TEST_CHAINS[d.chainId] || !isAddress(d.escrow)) return;
+    deployment = d;
+    chain = defineChain({
+      id: d.chainId, name: TEST_CHAINS[d.chainId],
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [d.rpc] } },
+    });
+    reader = createPublicClient({ chain, transport: http(d.rpc), cacheTime: 0 });
+  } catch {
+    // no deployment file: the pages stay read only and say why
+  }
+}
+
+const read = (functionName, args = []) => reader.readContract({ address: deployment.escrow, abi, functionName, args });
+
+async function send(functionName, args, value) {
+  if (!wallet) throw new Error('Connect a wallet first.');
+  if ((await wallet.getChainId()) !== chain.id) throw new Error(`Switch your wallet to ${chain.name} (chain ${chain.id}).`);
+  const { request } = await reader.simulateContract({
+    account: wallet.account, address: deployment.escrow, abi, functionName, args, value,
+  });
+  const receipt = await reader.waitForTransactionReceipt({ hash: await wallet.writeContract(request) });
+  if (receipt.status !== 'success') throw new Error('The transaction failed.');
+  return receipt.logs;
+}
+
+async function showAccount() {
+  if (!wallet) return;
+  const [balance, credit] = await Promise.all([
+    reader.getBalance({ address: wallet.account.address }), read('credit', [zeroAddress, wallet.account.address]),
+  ]);
+  $('#awho').textContent = `${wallet.account.address} · wallet ${formatEther(balance)} ETH · to withdraw ${formatEther(credit)} ETH`;
+}
+
+async function connectInjected() {
+  if (!window.ethereum) throw new Error('No wallet extension found in this browser.');
+  const [account] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+  wallet = createWalletClient({ account, chain, transport: custom(window.ethereum) });
+}
+
+// The navbar button uses the same wallet as the App page. The address is only shown, never logged.
+const navWallet = document.getElementById('navwallet');
+navWallet?.addEventListener('click', async () => {
+  try {
+    await connectInjected();
+    const { address } = wallet.account;
+    navWallet.textContent = `${address.slice(0, 6)}…${address.slice(-4)}`;
+  } catch (error) {
+    navWallet.textContent = window.ethereum ? 'Not connected' : 'No wallet found';
+    setTimeout(() => { navWallet.textContent = 'Connect Wallet'; }, 2500);
+  }
+});
+
+// Accounts that a local node has unlocked. No private key is involved.
+async function connectLocal(index) {
+  const transport = http(deployment.rpc);
+  const accounts = await createWalletClient({ chain, transport }).getAddresses();
+  wallet = createWalletClient({ account: accounts[index], chain, transport });
+}
+
+const form = (id) => Object.fromEntries(new FormData($(id)));
+const taskId = () => {
+  const { id } = form('#aact');
+  if (!/^[1-9]\d{0,20}$/.test(id)) throw new Error('Enter a task number.');
+  return BigInt(id);
+};
+const secretOf = () => {
+  const { secret } = form('#aact');
+  if (!/^0x[0-9a-fA-F]{64}$/.test(secret)) throw new Error('Enter the task secret (0x and 64 characters).');
+  return secret;
+};
+
+async function describe(id) {
+  const [buyer, seller, , amount, , , , deadline, state] = await read('tasks', [id]);
+  if (!state) throw new Error('There is no task with that number.');
+  return `Task ${id}: ${STATES[state]}, ${formatEther(amount)} ETH, buyer ${short(buyer)}, seller ${short(seller)}, `
+    + `current deadline ${new Date(Number(deadline) * 1000).toLocaleString()}.`;
+}
+
+const ACTIONS = {
+  wallet: async () => { await connectInjected(); return 'Wallet connected.'; },
+  buyer: async () => { await connectLocal(0); return 'Using the local test buyer.'; },
+  seller: async () => { await connectLocal(1); return 'Using the local test seller.'; },
+  create: async () => {
+    const { seller, amount, terms, hours } = form('#anew');
+    if (!isAddress(seller)) throw new Error('The seller address is not valid.');
+    if (!/^\d+(\.\d{1,18})?$/.test(amount) || !Number(amount)) throw new Error('Enter an amount in ETH.');
+    if (!terms) throw new Error('Describe the task.');
+    const secret = `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+    const value = parseEther(amount);
+    const { timestamp } = await reader.getBlock();
+    const logs = await send('createTask',
+      [seller, zeroAddress, value, digest(terms, secret), timestamp + BigInt(Math.round(Number(hours) * 3600))], value);
+    const [created] = parseEventLogs({ abi, eventName: 'Created', logs });
+    $('#aact').elements.id.value = String(created.args.id);
+    $('#aact').elements.secret.value = secret;
+    return `Task ${created.args.id} created and ${amount} ETH locked. Send the seller the task number, the terms and `
+      + `this task secret over a private channel. It is not saved, so copy it now: ${secret}`;
+  },
+  show: async () => describe(taskId()),
+  deliver: async () => {
+    const { result } = form('#aact');
+    if (!result) throw new Error('Enter the result.');
+    await send('deliver', [taskId(), digest(result, secretOf())]);
+    return 'Delivered. Only the digest is on chain: send the result itself to the buyer over a private channel.';
+  },
+  release: async () => {
+    const id = taskId();
+    const { result } = form('#aact');
+    const committed = (await read('tasks', [id]))[6];
+    if (committed !== digest(result, secretOf())) throw new Error('This result does not match the digest on chain.');
+    await send('release', [id]);
+    return 'Payment released to the seller.';
+  },
+  dispute: async () => {
+    const id = taskId();
+    const amount = (await read('tasks', [id]))[3];
+    const bond = (amount * BigInt(await read('bondBps'))) / 10_000n;
+    await send('dispute', [id], bond);
+    return `Disputed with a bond of ${formatEther(bond)} ETH. The arbiter decides.`;
+  },
+  expire: async () => { await send('expire', [taskId()]); return 'The expired task is settled.'; },
+  withdraw: async () => { await send('withdraw', [zeroAddress]); return 'Withdrawn to your wallet.'; },
+  refresh: async () => { await explore(); return ''; },
+};
+
+async function explore() {
+  const out = $('#xbody');
+  if (!deployment) return;
+  const count = await read('taskCount');
+  const ids = [];
+  for (let id = count; id > 0n && ids.length < 50; id--) ids.push(id);
+  const rows = await Promise.all(ids.map(async (id) => [id, await read('tasks', [id])]));
+  // Every value here comes from typed chain data (numbers, addresses, bytes32), never free text.
+  out.innerHTML = rows.length
+    ? `<table><tr><th>Task</th><th>Buyer</th><th>Seller</th><th>Amount</th><th>State</th><th>Result digest</th></tr>${rows.map(
+      ([id, [buyer, seller, token, amount, , , result, , state]]) => `<tr><td>${id}</td><td>${short(buyer)}</td><td>${short(seller)}</td>`
+        + `<td>${token === zeroAddress ? `${formatEther(amount)} ETH` : `${amount} of ${short(token)}`}</td>`
+        + `<td><span class="pill ${state === 4 ? 'ok' : 'w'}">${STATES[state]}</span></td>`
+        + `<td>${/^0x0+$/.test(result) ? 'none yet' : short(result)}</td></tr>`).join('')}</table>`
+    : '<p>No tasks on this contract yet.</p>';
+}
+
+function explain(error) {
+  return error instanceof BaseError ? error.shortMessage : error.message || 'That did not work.';
+}
+
+document.addEventListener('submit', (event) => { if (event.target.closest('#anew,#aact')) event.preventDefault(); });
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-do]');
+  if (!button || !deployment) return;
+  const all = document.querySelectorAll('[data-do]');
+  all.forEach((b) => { b.disabled = true; });
+  if (button.dataset.do !== 'refresh') say('Working…');
+  try {
+    const message = await ACTIONS[button.dataset.do]();
+    if (message) say(message);
+    await showAccount();
+  } catch (error) {
+    say(explain(error));
+  } finally {
+    all.forEach((b) => { b.disabled = false; });
+  }
+});
+
+await load();
+if (deployment) {
+  $('#anet').textContent = `${chain.name.toUpperCase()}, NOT AUDITED`;
+  $('#xnet').textContent = `${chain.name.toUpperCase()}, NOT AUDITED`;
+  $('#xaddr').textContent = `Contract ${deployment.escrow} on chain ${chain.id}.`;
+  $('#alocal').hidden = !(LOCAL && chain.id === 31337);
+} else {
+  document.querySelectorAll('[data-do]').forEach((b) => { b.disabled = true; });
+  say('No contract is deployed for this site yet, so these actions are switched off.');
+  $('#xbody').innerHTML = '<p>No contract is deployed for this site yet.</p>';
+}
+const onRoute = () => { if (location.pathname === '/explorer') explore().catch((error) => { $('#xbody').textContent = explain(error); }); };
+addEventListener('route', onRoute);   // sent by site.js on every page change
+onRoute();

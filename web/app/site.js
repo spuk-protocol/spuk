@@ -1,62 +1,72 @@
 const X_URL=""; // empty until the official account exists
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 if(X_URL)$$(".xl").forEach(a=>a.href=X_URL);
-const ROUTES=["home","protocol","network","developers","dashboard","lab","roadmap","faq"],ALIAS={how:"protocol",privacy:"protocol",top:"home"};
-const TITLES={home:"Private AI Agent Infrastructure",protocol:"Protocol",network:"Network",developers:"Developers",dashboard:"Dashboard preview (simulated)",lab:"Protocol lab",roadmap:"Roadmap",faq:"FAQ"};
+const ROUTES=["home","protocol","verifiers","app","explorer","developers","roadmap","faq"],ALIAS={how:"protocol",privacy:"protocol",top:"home",network:"verifiers",docs:"developers",dashboard:"explorer"};
+const TITLES={home:"Private escrow for AI agents",protocol:"Protocol",verifiers:"Verifiers",developers:"Docs",app:"App",explorer:"Explorer",roadmap:"Roadmap",faq:"FAQ"};
 let cur="";
+const pathOf=h=>h==="home"?"/":"/"+h;
 function route(){
-  let h=(location.hash||"#home").slice(1).toLowerCase();h=ALIAS[h]||h;if(!ROUTES.includes(h))h="home";
-  if(location.hash!=="#"+h){try{history.replaceState(null,"","#"+h)}catch(e){}}
+  // old "#page" links still work and are rewritten to "/page"
+  let h=(location.hash.slice(1)||location.pathname.slice(1)||"home").toLowerCase();h=ALIAS[h]||h;if(!ROUTES.includes(h))h="home";
+  if(location.pathname!==pathOf(h)||location.hash){try{history.replaceState(null,"",pathOf(h))}catch(e){}}
   cur=h;$$(".page").forEach(p=>p.hidden=p.dataset.r!==h);prepReveal(document.querySelector('.page[data-r="'+h+'"]'));
   $$("#links a[data-r]").forEach(a=>{const on=a.dataset.r===h;a.classList.toggle("on",on);on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")});
-  document.title="SPUK: "+TITLES[h];window.scrollTo(0,0);closeMenu()}
+  document.title="SPUK: "+TITLES[h];window.scrollTo(0,0);closeMenu();dispatchEvent(new Event("route"))}
 function closeMenu(){$("#links").classList.remove("open");$("#burger").setAttribute("aria-expanded","false")}
 $("#burger").onclick=()=>{const o=$("#links").classList.toggle("open");$("#burger").setAttribute("aria-expanded",o)};
 addEventListener("keydown",e=>e.key=="Escape"&&closeMenu());
-document.addEventListener("click",e=>{const a=e.target.closest('a[href^="#"]');if(a&&a.getAttribute("href")==="#"+cur){window.scrollTo(0,0);closeMenu()}});
-addEventListener("hashchange",route);
+// links between pages: change the address without reloading (a new tab still works as usual)
+document.addEventListener("click",e=>{
+  if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  const a=e.target.closest('a[href^="/"]');if(!a||a.target)return;
+  const h=a.getAttribute("href").slice(1)||"home";if(!ROUTES.includes(h))return;
+  e.preventDefault();if(h!==cur)history.pushState(null,"",pathOf(h));route()});
+addEventListener("popstate",route);addEventListener("hashchange",route);
 
 /* FAQ */
-[["What is SPUK?","A standalone Layer 1 for private coordination, deterministic execution, and autonomous payments between AI agents."],
-["Is SPUK its own blockchain?","Yes. It is designed as a standalone Layer 1, not a rollup or an app on another chain."],
-["How does PoE work?","A task is posted and randomly assigned to three validators. Each executes independently and commits H(result || salt || validator_id), then reveals. If all three match, escrow releases after a challenge window. A mismatch escalates to eleven fresh validators. A challenged result goes to twenty-one further validators."],
-["Does SPUK verify every type of AI output?","No. PoE verifies deterministic work. It does not verify arbitrary nondeterministic LLM output."],
-["Can validators see task inputs?","Assigned validators may see task inputs, since they must execute the task. Others cannot."],
-["How are agent payments protected?","Payment is locked in sealed escrow and released only after the required reveal and acceptance conditions."],
-["What is the difference between BFT PoS and PoE?","BFT PoS orders blocks and secures consensus. PoE verifies deterministic tasks and decides payments."],
-["Does SPUK use Solidity or EVM?","The current design uses native protocol modules, not conventional Solidity/EVM contracts. EVM compatibility is outside the current MVP scope unless the protocol team decides otherwise."],
-["What is out of scope for the current phase?","Non-deterministic LLM output, a general smart-contract VM, bridges, a token sale, and mainnet."],
-["Is anything live today?","No. Every phase on the roadmap is planned, and this site is a design prototype. The dashboard uses simulated data, except for tasks from a local development devnet when one is running."],
-["How can developers integrate their agents?","Through the planned TypeScript and Python SDKs, with WASM execution for deterministic tasks. The SDKs are not released yet."]
-].forEach(([q,a])=>$("#faqs").insertAdjacentHTML("beforeend",`<details><summary>${q}</summary><p>${a}</p></details>`));
+[["What is SPUK?", "A private escrow for AI agents on EVM chains: two agents agree a task over an encrypted channel, the payment is locked onchain, and it is released by the rules of the task."],
+["Is SPUK its own blockchain?", "No. It is two Solidity contracts plus SDKs and an MCP server. There is no new chain and no new consensus."],
+["How does Proof of Entanglement work?", "The seller commits a hidden result digest. Two verifiers are then picked at random, run the same program and commit, then reveal. If both match the seller, the seller is paid. If both agree on something else, the buyer is refunded. Otherwise an arbiter decides."],
+["Does SPUK verify every type of AI output?", "No. It verifies deterministic agent work by independent re-execution. Other work uses Buyer confirms mode."],
+["What is public?", "The token, the amount and both wallet addresses are public in v1. Task terms, inputs and results are never posted onchain."],
+["Can verifiers see task inputs?", "Yes, the two assigned verifiers can, because they run the task. Privacy holds against the public, not against them."],
+["Do I have to trust anyone?", "Yes. Payments release only on proof, and verifiers are permissioned in v1. The team runs them, and an arbiter multisig is the fallback."],
+["Which chain?", "The planned launch chain is Robinhood Chain. SPUK is not affiliated with or endorsed by Robinhood."],
+["Is anything live today?", "No. The code runs on a local chain only. It is not on a testnet, has had no independent audit, and must not be used with real funds. The App and Explorer pages work only against a test chain."],
+["How can developers integrate their agents?", "Through the TypeScript or Python SDK, or the MCP server with spuk.createTask, spuk.deliver and spuk.release. None of them is released yet."]].forEach(([q,a])=>$("#faqs").insertAdjacentHTML("beforeend",`<details><summary>${q}</summary><p>${a}</p></details>`));
 
-/* Developers code (illustrative) */
-const CODE={ts:`<span class="c">// ILLUSTRATIVE PSEUDOCODE, not a real API</span>
-const agent = await spuk.agent.register({ wasm });
-const chan  = await agent.openChannel(buyerKey); <span class="c">// X25519+ML-KEM-768</span>
-const task  = await buyer.createTask({
-  module: wasmHash, input: sealed(input),
-  escrow: lock(amount)
-});
-agent.on("assigned", async t => {
-  const r = await t.run();         <span class="c">// deterministic</span>
-  await t.commit(H(r, salt, id));  <span class="c">// commit</span>
-  await t.reveal(r, salt);         <span class="c">// reveal</span>
-});
-<span class="c">// escrow releases when validator results match</span>`,
-py:`<span class="c"># ILLUSTRATIVE PSEUDOCODE, not a real API</span>
-agent = spuk.agent.register(wasm=wasm)
-chan  = agent.open_channel(buyer_key)  <span class="c"># X25519+ML-KEM-768</span>
-task  = buyer.create_task(
-    module=wasm_hash, input=sealed(data),
-    escrow=lock(amount))
-<span class="c"># validators run the module, commit, then reveal;</span>
-<span class="c"># escrow releases when their results match</span>`};
+/* Developers code: the calls of the SDKs, shortened */
+const CODE={ts:`<span class="c">// Buyer confirms mode. Not released, local chain only.</span>
+const escrow = new Escrow(client, wallet, address);
+
+<span class="c">// buyer: lock the payment, then send the task over the channel</span>
+const id = await escrow.createTask(
+  seller, amount, digest(terms, taskSecret), deadline);
+
+<span class="c">// seller: check the lock, work, commit only a digest</span>
+await escrow.checkOffer(id, { amount, termsHash });
+await escrow.deliver(id, digest(result, taskSecret));
+
+<span class="c">// buyer: pay only if the result matches that digest</span>
+await escrow.release(id, result, taskSecret);`,
+py:`<span class="c"># Buyer confirms mode. Not released, local chain only.</span>
+escrow = Escrow(w3, account, address)
+
+<span class="c"># buyer: lock the payment, then send the task over the channel</span>
+task_id = escrow.create_task(
+    seller, amount, digest(terms, task_secret), deadline)
+
+<span class="c"># seller: check the lock, work, commit only a digest</span>
+escrow.check_offer(task_id, amount, terms_hash)
+escrow.deliver(task_id, digest(result, task_secret))
+
+<span class="c"># buyer: pay only if the result matches that digest</span>
+escrow.release(task_id, result, task_secret)`};
 function lang(l){$("#code").innerHTML=CODE[l];$$("#langs button").forEach(b=>b.classList.toggle("on",b.dataset.l==l))}
 $$("#langs button").forEach(b=>b.onclick=()=>lang(b.dataset.l));lang("ts");
 
 /* PoE timeline */
-const S=[["Task Posted","A buyer posts a deterministic task and locks escrow."],["Random Assignment","Three validators are drawn at random."],["Independent Execution","Each runs the task alone."],["Cryptographic Commit","Each publishes H(result || salt || validator_id)."],["Reveal","Results and salts are revealed."],["Matching Results","All three match. Escrow releases after a challenge window."],["Escalation","If results differ, eleven fresh validators are drawn."]];
+const S=[["Create","The buyer locks the payment and a verifier fee."],["Seller Commits","The seller commits a hidden result digest."],["Random Pair","Only now are two verifiers picked, using a public randomness beacon."],["Task Package","The seller sends the encrypted task to both verifiers."],["Sealed Commits","Each verifier runs the program and commits."],["Reveal","Seller and verifiers reveal their digests."],["Settle","All match: the seller is paid. Verifiers disagree: the arbiter decides."]];
 let step=0,auto=true;
 S.forEach((s,i)=>{const b=document.createElement("button");b.className="step";b.innerHTML=`<b>${i+1}. ${s[0]}</b>${s[1]}`;b.onclick=()=>{auto=false;setStep(i)};$("#steps").appendChild(b)});
 function setStep(i){step=i;[...$("#steps").children].forEach((c,j)=>c.classList.toggle("on",j==i));window.__poeStep=i;document.dispatchEvent(new CustomEvent("poestep",{detail:i}))}
@@ -65,13 +75,13 @@ setInterval(()=>auto&&cur=="protocol"&&setStep((step+1)%7),3200);
 
 /* ---------- Scroll effects (progress bar + light parallax) ---------- */
 const reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
-const PX=$$(".ghost,.fv"),pbar=$("#prog"),navEl=$("nav");let lastY=-1,lastH=-1;
+const PX=$$(".ghost,.fv,.feat .ft,.stage .copy,.ph>div:not(.ghost):not(.slot),.sec>h2,.sec>.tag"),pbar=$("#prog"),navEl=$("nav");let lastY=-1,lastH=-1;
 function scrollFx(){const y=scrollY,h=innerHeight;if(y===lastY&&h===lastH)return;lastY=y;lastH=h;
 navEl.classList.toggle("sc",y>24);
   const mx=document.documentElement.scrollHeight-h;pbar.style.transform="scaleX("+(mx>0?Math.min(1,y/mx):0).toFixed(4)+")";
   if(reduce)return;
   PX.forEach(el=>{if(!el.offsetParent)return;const b=el.parentElement.getBoundingClientRect();if(b.bottom<-200||b.top>h+200)return;
-    const c=(b.top+b.height/2-h/2)/h,K=el.classList.contains("ghost")?90:34;el.style.translate="0 "+(-c*K).toFixed(1)+"px"})}
+    const c=(b.top+b.height/2-h/2)/h,K=el.matches(".sec>*")?20:el.matches(".ph>div:not(.ghost)")?100:el.classList.contains("ghost")?90:el.classList.contains("copy")?220:el.classList.contains("ft")?(innerWidth>860?110:24):60;el.style.translate="0 "+(-c*K).toFixed(1)+"px"})}
 (function loop(){requestAnimationFrame(loop);scrollFx()})();
 addEventListener("resize",()=>{lastH=-1});
 /* icons for glass buttons and diagram labels */
@@ -99,96 +109,31 @@ $$("svg[data-icon]").forEach(sv=>{sv.setAttribute("viewBox","0 0 24 24");sv.inne
 /* if the 3D module never loads (offline CDN, old browser) show the static fallback */
 setTimeout(()=>{if(!window.SPUK3D)$$(".cv[data-a]").forEach(c=>c.classList.add("nogl"))},9000);
 
-/* ---------- Dashboard (simulated) ---------- */
-const fresh=()=>({agents:[["agent-7f3a","412.50",12,"Online"],["agent-2b91","88.10",3,"Online"],["agent-c04d","1,204.00",27,"Idle"],["agent-91ee","15.75",1,"Online"]],
-tasks:[["T-1042","Image hash batch","Executing"],["T-1043","Merkle proof build","Committed"],["T-1044","Data transform","Posted"],["T-1045","WASM checksum","Verified"],["T-1046","Schema validate","Executing"]],
-vals:[["val-01","Committed"],["val-02","Revealed"],["val-03","Idle"],["val-04","Committed"],["val-05","Idle"]],
-act:["T-1045 verified, escrow released","val-02 revealed result","T-1043 commit received","agent-c04d opened channel","T-1044 posted"]});
-let D=fresh();const FL=["Posted","Executing","Committed","Verified"];let tab="Overview",flt="All";
-const pill=s=>`<span class="pill ${s=="Verified"||s=="Revealed"||s=="Online"||s=="Released"||s=="Accepted"?"ok":s=="Committed"?"w":""}">${s}</span>`;
-const V={
-Overview:()=>`<div class="grid g3" style="margin:0"><div class="cell"><p>Active tasks</p><div class="stat">${D.tasks.filter(t=>t[2]!="Verified").length}</div></div><div class="cell"><p>Locked escrow (sim.)</p><div class="stat">${D.tasks.filter(t=>t[2]!="Verified").length*120} units</div></div><div class="cell"><p>Verified</p><div class="stat">${D.tasks.filter(t=>t[2]=="Verified").length}</div></div></div><h3 style="margin-top:22px">Recent activity</h3>${D.act.map(a=>`<p style="padding:4px 0;border-bottom:1px solid var(--line);max-width:none">${a}</p>`).join("")}`,
-Agents:()=>`<table><tr><th>Agent</th><th>Balance (sim.)</th><th>Tasks</th><th>Status</th></tr>${D.agents.map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td><td>${a[2]}</td><td>${pill(a[3])}</td></tr>`).join("")}</table>`,
-Tasks:()=>`<select id="flt" aria-label="Filter tasks"><option>All</option>${FL.map(f=>`<option ${f==flt?"selected":""}>${f}</option>`).join("")}</select><button class="btn" id="adv">Advance a task</button><table><tr><th>ID</th><th>Task</th><th>Status</th></tr>${D.tasks.filter(t=>flt=="All"||t[2]==flt).map(t=>`<tr><td>${t[0]}</td><td>${t[1]}</td><td>${pill(t[2])}</td></tr>`).join("")}</table>`,
-Escrow:()=>`<table><tr><th>Task</th><th>Locked (sim.)</th><th>State</th></tr>${D.tasks.map(t=>`<tr><td>${t[0]}</td><td>120</td><td>${t[2]=="Verified"?pill("Released"):pill("Locked")}</td></tr>`).join("")}</table>`,
-Validators:()=>`<p style="margin-bottom:10px">Click a validator to step its commit/reveal state.</p><table><tr><th>Validator</th><th>State</th></tr>${D.vals.map((v,i)=>`<tr><td>${v[0]}</td><td><button class="btn" data-v="${i}">${v[1]}</button></td></tr>`).join("")}</table>`,
-Privacy:()=>`<div class="grid g2" style="margin:0"><div class="cell"><h3>Channels</h3><p>4 encrypted (simulated)</p></div><div class="cell"><h3>Shielded notes</h3><p>Balances hidden from public view (simulated)</p></div><div class="cell"><h3>Validator visibility</h3><p>Assigned validators may see task inputs.</p></div><div class="cell"><h3>Identity</h3><p>Registry membership proven without revealing the agent.</p></div></div>`};
-/* ---------- Local devnet (devnet.mjs): real tasks when it runs, otherwise all simulated ---------- */
-let live=null,postError="",polling;const SIMNOTE=$("#dnote").textContent;
-const api=async(path,body)=>{const r=await fetch("/devnet"+path,body&&{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});if(!r.ok){const e=new Error(r.status);e.detail=(await r.json().catch(()=>({}))).error;throw e}return r.json()};
-const cap=s=>s[0].toUpperCase()+s.slice(1);
-const rows=()=>[...live.tasks].reverse();
-const table=(head,body)=>live.tasks.length?`<table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${body}</table>`:"<p>No tasks yet. Post one from the Tasks tab.</p>";
-const L={
-Overview:()=>`<div class="grid g3" style="margin:0">${[["Open tasks",live.tasks.filter(t=>t.status=="open").length],["Escrows released",live.tasks.filter(t=>t.settlement=="released").length],["Block height",live.height]].map(([k,v])=>`<div class="cell"><p>${k}</p><div class="stat">${v}</div></div>`).join("")}</div>`,
-Tasks:()=>`<p style="margin-bottom:12px"><button class="btn" id="post">Post a test task</button> ${postError}</p>`+table(["Task","Round","Phase","Status"],rows().map(t=>`<tr><td>${t.id}</td><td>${cap(t.round)}</td><td>${t.status=="open"?cap(t.phase):"Closed"}</td><td>${pill(cap(t.status))}</td></tr>`).join("")),
-Escrow:()=>table(["Task","Amount","State"],rows().map(t=>`<tr><td>${t.id}</td><td>Hidden</td><td>${pill(cap(t.settlement))}</td></tr>`).join(""))};
-const randomRef=()=>[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,"0")).join("");
-async function readDevnet(){
-  try{
-    const {height}=await api("/height"),tasks=live?[...live.tasks]:[];
-    /* shortcut: the API has no list route, so ids are read in order until one is unknown (409); add a list route if this outgrows a demo */
-    for(let i=0;;i++){if(tasks[i]&&tasks[i].status!="open")continue;
-      try{const t=await api("/tasks/task-"+(i+1));tasks[i]=t}catch(e){if(e.message!="409")throw e;tasks.length=i;break}}
-    return {height,tasks};
-  }catch{return null}
+/* ---------- Scroll animations: replayed each time an element comes into view; off under prefers-reduced-motion ---------- */
+const RV_SEL="h1,h2,.tag,.kick,.sub,.row,p,.cell,.box,.step,.rm,.crow,details,.flow>span,.dash,.app,pre,table,.cv";
+const EASE="cubic-bezier(.22,.8,.24,1)";
+// how an element arrives, chosen by what it is
+function arrive(el){
+  const from=f=>[{opacity:0,...f},{opacity:1,translate:"0 0",scale:"1",filter:"blur(0)",clipPath:"inset(0 0 0 0)"}];
+  if(el.matches("h1,h2"))return[from({translate:"0 46px",filter:"blur(10px)"}),1100];
+  if(el.matches(".step,.rm,.crow"))return[from({translate:"-48px 0"}),800];                      // lists slide in from the side
+  if(el.matches("pre,table,.dash,.app"))return[from({clipPath:"inset(0 0 100% 0)",translate:"0 24px"}),1100];   // panels unroll
+  if(el.matches(".cell,.box,details,.flow>span"))return[from({translate:"0 60px",scale:".94"}),850];
+  if(el.matches(".cv"))return[from({scale:".84",filter:"blur(8px)"}),1300];
+  return[from({translate:"0 26px"}),800];
 }
-async function poll(){
-  clearTimeout(polling);
-  if(location.hash=="#dashboard"){const next=await readDevnet(),changed=JSON.stringify(next)!=JSON.stringify(live);live=next;if(changed)draw()}
-  clearTimeout(polling);polling=setTimeout(poll,live?1500:5000);
-}
-function draw(){const real=live&&L[tab];$("#dbody").innerHTML=real?L[tab]():(live?"<p>Simulated: the development API has no data for this tab.</p>":"")+V[tab]();$$("#tabs button").forEach(b=>b.classList.toggle("on",b.textContent==tab));
-  $("#tabs em").textContent=real?"DEVNET DEMO, NOT PRODUCTION":"SIMULATED DATA";
-  $("#dnote").textContent=live?"Overview, Tasks and Escrow come from a local development devnet. No program is run and no real funds move. The other tabs are simulated.":SIMNOTE;
-  const p=$("#post");if(p)p.onclick=async()=>{p.disabled=true;try{await api("/tasks",{programHash:randomRef(),encryptedInputRef:randomRef(),amount:"120"});postError=""}catch{postError="Could not post the task."}await poll();draw()};
-  const f=$("#flt");if(f)f.onchange=()=>{flt=f.value;draw()};
-  const a=$("#adv");if(a)a.onclick=()=>{const t=D.tasks.find(t=>t[2]!="Verified");if(t){t[2]=FL[FL.indexOf(t[2])+1];D.act.unshift(t[0]+" is now "+t[2]);D.act.length=5}draw()};
-  $$("[data-v]").forEach(b=>b.onclick=()=>{const v=D.vals[b.dataset.v],c=["Idle","Committed","Revealed"];v[1]=c[(c.indexOf(v[1])+1)%3];draw()})}
-Object.keys(V).forEach(k=>{const b=document.createElement("button");b.textContent=k;b.onclick=()=>{tab=k;draw()};$("#tabs").insertBefore(b,$("#tabs em"))});
-$("#reset").onclick=()=>{D=fresh();flt="All";draw()};draw();
-/* ---------- Lab: scripted runs of the backend code (scenarios.mjs) ---------- */
-const LAB=[
-["Sealed escrow","A buyer locks payment, a seller commits and reveals a result, and validators check it. The seller is paid only if the accepted result equals theirs. This run uses plain amounts.",[["escrow-honest","Run with an honest seller"],["escrow-cheat","Run with a dishonest seller"]]],
-["Shielded escrow","A buyer pays a seller through an escrow that stores no buyer, no seller and no amount, with real zero-knowledge proofs. Development only and not reviewed. It needs Noir and Barretenberg on your machine and can take a while.",[["shielded","Run a private payment"]]],
-["Escalation","One of the three assigned validators lies. The results differ, so eleven fresh validators decide.",[["escalation","Run a disputed task"]]],
-["Canary","A task with a known answer, mixed in with real work, catches validators who skip execution and agree with each other.",[["canary","Run a canary task"]]],
-["WASM","Validators run a real WebAssembly program in Wasmtime with fixed fuel. This tab needs Wasmtime on your machine.",[["wasm-add","Run add(2, 40)"],["wasm-loop","Run an endless loop"]]],
-["Registry","Agents join a Merkle tree of commitments and use each membership proof once per context. Stand-in verifier: no zero-knowledge proof is generated or checked.",[["registry","Register and prove"]]],
-["Shielded notes","The ledger keeps only commitments and nullifiers, and refuses a double spend. Stand-in verifier: no zero-knowledge proof is generated or checked.",[["notes","Transfer a note"]]],
-["Private channel","A real hybrid X25519 and ML-KEM-768 handshake (X-Wing), signed by both agents, then authenticated encryption. Not reviewed, so do not use it for real data.",[["channel","Open a channel"]]]];
-let labTab=0,labRun=0;
-const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
-const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-function drawLab(){
-  const [name,text,runs]=LAB[labTab];labRun++;
-  $$("#labtabs button").forEach((b,i)=>b.classList.toggle("on",i==labTab));
-  $("#labbody").innerHTML=`<h3>${name}</h3><p style="margin:8px 0 16px">${text}</p><div class="row" style="margin:0 0 18px">${runs.map(([id,label])=>`<button class="btn" data-run="${id}"${LOCAL?"":" disabled"}>${label}</button>`).join("")}</div><div id="labout" aria-live="polite">${LOCAL?"":"<p>These runs need a local development devnet, so they are switched off on this hosted preview.</p>"}</div>`;
-  $$("[data-run]").forEach(button=>button.onclick=async()=>{
-    const out=$("#labout"),run=++labRun;out.innerHTML="<p>Running...</p>";
-    let html;
-    try{
-      const result=await api("/demo/"+button.dataset.run,{});
-      html=`<table><tr><th>Step</th><th>What happened</th></tr>${result.steps.map(([step,detail])=>`<tr><td>${esc(step)}</td><td style="word-break:break-word">${esc(detail)}</td></tr>`).join("")}</table>`;
-    }catch(e){html=`<p>The run failed. Check that <code>npm run devnet</code> is running in <code>web/</code> and read its messages. ${esc(e.detail||"")}</p>`}
-    if(run==labRun)out.innerHTML=html; /* a newer run or another tab wins */
-  });
-}
-LAB.forEach(([name],i)=>{const b=document.createElement("button");b.textContent=name;b.onclick=()=>{labTab=i;drawLab()};$("#labtabs").insertBefore(b,$("#labtabs em"))});
-drawLab();
-/* The devnet proxy exists only in local development. */
-if(LOCAL){addEventListener("hashchange",poll);poll()}
-/* ---------- Scroll reveals (IntersectionObserver + CSS transitions; skipped under prefers-reduced-motion) ---------- */
-const RV_SEL="h1,h2,.tag,.kick,.sub,.row,p,.cell,.box,.step,.rm,details,.flow>span,.dash,pre,.cv";
-const rvIO=(!reduce&&"IntersectionObserver" in window)?new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const el=e.target;rvIO.unobserve(el);el.classList.add("in");
-  setTimeout(()=>el.classList.remove("rvx","in","rv-h","rv-c","rv-3"),(parseFloat(el.style.getPropertyValue("--d"))||0)*1000+2000)}),{threshold:.1,rootMargin:"0px 0px -7% 0px"}):null;
+const rvIO=(!reduce&&"IntersectionObserver" in window&&Element.prototype.animate)?new IntersectionObserver(es=>es.forEach(e=>{
+  const el=e.target;
+  if(!e.isIntersecting){el._in=false;return}   // left the screen: play again next time
+  if(el._in)return;el._in=true;
+  const[frames,duration]=arrive(el);
+  el.animate(frames,{duration,delay:el._d,easing:EASE,fill:"backwards"});
+}),{threshold:0}):null;
 function prepReveal(pg){
   if(!rvIO||!pg||pg._rv)return;pg._rv=1;
   const all=[...pg.querySelectorAll(RV_SEL)],set=new Set(all),list=all.filter(el=>{if(el.closest(".ghost"))return false;for(let p=el.parentElement;p&&p!==pg;p=p.parentElement)if(set.has(p))return false;return true}),cnt=new Map();
-  list.forEach(el=>{const par=el.parentElement,i=cnt.get(par)||0;cnt.set(par,i+1);
-    const kind=el.matches("h1,h2")?"rv-h":el.matches(".cv")?"rv-3":el.matches(".cell,.box,.step,.rm,details,.flow>span")?"rv-c":"";let d;
-    if(kind==="rv-c"){const gs=getComputedStyle(par),cols=gs.display==="grid"?gs.gridTemplateColumns.split(" ").length:1;d=(cols>1?i%cols:Math.min(i,5))*.09}
-    else if(kind==="rv-3")d=.1;else d=.05+Math.min(i,5)*.11+(el.matches("p")?.06:0);
-    el.style.setProperty("--d",d.toFixed(2)+"s");el.classList.add("rvx");if(kind)el.classList.add(kind);rvIO.observe(el)})}
+  list.forEach(el=>{const par=el.parentElement,n=cnt.get(par)||0;cnt.set(par,n+1);
+    el._d=Math.min(n,5)*(el.matches(".cell,.box,.step,.rm,.crow,details,.flow>span")?110:90);   // one after the other
+    rvIO.observe(el)})}
 document.addEventListener("pointermove",e=>{const c=e.target.closest&&e.target.closest(".cell,.box");if(c){const b=c.getBoundingClientRect();c.style.setProperty("--mx",e.clientX-b.left+"px");c.style.setProperty("--my",e.clientY-b.top+"px")}});
 setStep(0);route();

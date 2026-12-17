@@ -106,7 +106,10 @@
 !/web/next.config.mjs
 !/web/app/
 !/web/app/layout.js
-!/web/app/page.js
+!/web/app/\[\[...slug\]\]/
+!/web/app/\[\[...slug\]\]/page.js
+!/web/app/waves.js
+!/web/app/dapp.js
 !/web/app/scripts.js
 !/web/app/markup.html
 !/web/app/globals.css
