@@ -251,11 +251,15 @@ if (renderer) {
   new ResizeObserver(layout).observe(canvas);
   window.addEventListener('resize', layout);
 
-  // 0 while loading (ring in the middle, around the logo), 1 in its place on the page.
+  // Loading: the logo spins, turns into the hero's glass object, which opens up and then moves into place.
   const loader = document.getElementById('loader');
   const intro = !!loader && hero.clientWidth > 0 && !reduceMotion;
-  let settle = intro ? 0 : 1, settling = !intro, settleStart = null;
-  let appear = intro ? 0 : 1, appearStart = null; // the ring grows in while the cover fades
+  const mark = loader?.querySelector('img');
+  const ease = x => x * x * x * (x * (x * 6 - 15) + 10); // starts and ends gently
+  let introStart = null, frames = 0;
+  let grow = intro ? 0.001 : 1;
+  let open = intro ? 0 : 1; // 0 as small as the logo and facing the viewer, 1 full size
+  let settle = intro ? 0 : 1; // 0 in the middle of the screen, 1 in its place on the page
 
   /* ---------- Where the object is: driven by the scroll position of the open page ---------- */
   const right = new THREE.Vector3(), up = new THREE.Vector3();
@@ -298,13 +302,14 @@ if (renderer) {
     // after the last stop the object scrolls away with it
     const x = mix(a.x, b.x, k), y = mix(a.y, b.y, k), scale = mix(a.scale, b.scale, k);
 
-    const e = smooth(settle), grow = 1 - (1 - appear) ** 3;
+    const e = smooth(settle);
+    const logo = (mark?.clientWidth || 92) * perPx / 3.7; // as wide as the logo (3.7 units, like a slot)
     right.setFromMatrixColumn(camera.matrixWorld, 0);
     up.setFromMatrixColumn(camera.matrixWorld, 1);
     hole.position.set(0, 0, 0)
       .addScaledVector(right, (x - vw / 2) * perPx * e)
       .addScaledVector(up, (vh / 2 - y) * perPx * e);
-    hole.scale.setScalar(scale * (0.78 + 0.22 * grow));
+    hole.scale.setScalar(mix(logo, scale, smooth(open)) * grow);
     floor.position.set(hole.position.x, hole.position.y - 1.95 * hole.scale.x, hole.position.z);
     floor.scale.setScalar(hole.scale.x);
 
@@ -348,14 +353,24 @@ if (renderer) {
   function frame() {
     requestAnimationFrame(frame);
     const t = clock.getElapsedTime();
-    if (appear < 1) {
-      appearStart ??= t;
-      appear = Math.min(1, (t - appearStart) / 1.8);
+    if (intro && settle < 1) { // seconds since the first frame, at any frame rate
+      // the first frames are slow (shaders), so the clock starts after them
+      if (++frames > 3) introStart ??= t;
+      const s = t - (introStart ?? t);
+      // Every step overlaps the next, so nothing stops or jumps: the logo turns like a wheel,
+      // the object grows out of its middle while it fades, then opens and leaves.
+      const step = (from, length) => THREE.MathUtils.clamp((s - from) / length, 0, 1);
+      const fade = ease(step(2.1, 0.9));
+      if (mark) {
+        mark.style.transform = `rotate(${ease(step(0, 3)) * 720}deg) scale(${1 - 0.3 * fade})`;
+        mark.style.opacity = 1 - fade;
+      }
+      grow = Math.max(0.001, ease(step(1.8, 1.1))); // never 0: drawn from the start, so shaders are ready
+      open = step(2.3, 2);
+      settle = step(3.6, 1.5);
+      if (s > 3.6) loader.classList.add('done'); // the page's text comes in as the object leaves
     }
-    if (settling && settle < 1) {
-      settleStart ??= t;
-      settle = Math.min(1, (t - settleStart) / 1.1); // seconds, at any frame rate
-    }
+    const closed = 1 - smooth(open);
 
     sky.uTime.value = reduceMotion ? 0 : t;
     sky.uScroll.value = scrollY / canvas.clientHeight;
@@ -385,19 +400,19 @@ if (renderer) {
     // the ring spins freely; the other shapes only sway so they stay readable
     still.set(THREE.MathUtils.lerp(tiltOf(a), tiltOf(b), k),
       reduceMotion ? 0 : Math.sin(t * 0.4) * 0.45 + mx * 0.15, 0);
-    spin.quaternion.slerpQuaternions(qFree.setFromEuler(free), qStill.setFromEuler(still), away);
+    spin.quaternion.slerpQuaternions(qFree.setFromEuler(free), qStill.setFromEuler(still), away)
+      .slerp(camera.quaternion, closed); // at first it faces the viewer, like the logo
+    if (open < 1) spin.rotateZ(-ease(open) * TAU); // carries the logo's turn on, once around
 
-    if (!reduceMotion) spin.position.y = Math.sin(t * 0.8) * 0.05;
-    floor.material.opacity = (0.9 + Math.sin(t * 0.8) * 0.1) * (1 - away) * 0.16;   // faint: a bright floor glow looks like a stain on dark blue
+    if (!reduceMotion) spin.position.y = Math.sin(t * 0.8) * 0.05 * (1 - closed);
+    floor.material.opacity = (0.9 + Math.sin(t * 0.8) * 0.1) * (1 - away) * (1 - closed) * 0.16;   // faint: a bright floor glow looks like a stain on dark blue
     floor.rotation.z = t * 0.03;
 
     renderer.render(scene, camera);
   }
   frame();
-  // The first frame is drawn: uncover the ring, then move it into place.
-  if (intro) {
-    // One painted frame first, so that the cover has something to fade into.
-    requestAnimationFrame(() => loader.classList.add('see'));
-    setTimeout(() => { settling = true; loader.classList.add('done'); }, 2400);
-  } else loader?.classList.add('done');
+  // The first frame is drawn: fade the cover, so the object is there behind the logo.
+  // One painted frame first, so that the cover has something to fade into.
+  if (intro) requestAnimationFrame(() => loader.classList.add('see'));
+  else loader?.classList.add('done');
 }

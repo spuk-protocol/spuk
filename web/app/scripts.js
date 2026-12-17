@@ -7,7 +7,7 @@ export default function Scripts() {
   useEffect(() => {
     // The loading screen never outlives a script that fails or stalls.
     const lift = () => document.getElementById('loader')?.classList.add('done');
-    setTimeout(lift, 7000);
+    setTimeout(lift, 12000);
     import('./site').then(() => Promise.all([import('./hero'), import('./tiles'), import('./dapp')])).catch(lift);
   }, []);
   return null;
