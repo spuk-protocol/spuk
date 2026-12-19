@@ -111,7 +111,7 @@ if (renderer) {
     envMapIntensity: 1.9,
     side: THREE.DoubleSide
   });
-  if ('dispersion' in glass) glass.dispersion = 0.05; // a little rainbow at the edges (three r163+)
+  if ('dispersion' in glass) glass.dispersion = 0; // a little rainbow at the edges (three r163+)
 
   const bubbleMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.05, metalness: 0.1,

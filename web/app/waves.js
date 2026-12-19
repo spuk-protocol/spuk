@@ -1,4 +1,4 @@
-// The moving background: dark blue with four layers of light waves.
+// The moving background: near white with four layers of soft waves.
 export const WAVE_VERTEX = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 export const WAVE_FRAGMENT = `
       uniform float uTime, uScroll, uAspect; uniform vec2 uMouse; varying vec2 vUv;
@@ -7,15 +7,15 @@ export const WAVE_FRAGMENT = `
       void main(){
         float sy = 1.0 - vUv.y;              // 0 at the top of the screen
         float page = sy + uScroll;           // position on the page, in screens
-        vec3 end = rgb(7.0, 12.0, 26.0);     // #070c1a, the page colour
-        vec3 col = rgb(6.0, 10.0, 22.0);
-        col = mix(col, rgb(14.0, 27.0, 56.0), smoothstep(0.0, 0.49, page));
-        col = mix(col, rgb(27.0, 53.0, 108.0), smoothstep(0.49, 1.0, page));
+        vec3 end = rgb(244.0, 244.0, 245.0);  // #f4f4f5, the page colour
+        vec3 col = rgb(252.0, 252.0, 253.0);
+        col = mix(col, rgb(244.0, 245.0, 248.0), smoothstep(0.0, 0.49, page));
+        col = mix(col, rgb(232.0, 236.0, 244.0), smoothstep(0.49, 1.0, page));
         col = mix(col, end, smoothstep(1.0, 1.56, page));
 
         // blue glow behind the ring
         vec2 g = vec2((vUv.x - 0.73) * uAspect, page - 0.46);
-        col += rgb(30.0, 62.0, 140.0) * exp(-dot(g, g) * 7.0) * 0.7;
+        col -= rgb(18.0, 14.0, 4.0) * exp(-dot(g, g) * 7.0) * 0.7;
 
         // four layers of waves; a nearer layer moves faster (parallax)
         for (int n = 0; n < 4; n++) {
@@ -30,9 +30,10 @@ export const WAVE_FRAGMENT = `
           float fade = smoothstep(0.575, 0.3, abs(yy));
           float sheet = smoothstep(0.0, 0.004, d) * exp(-d * 8.0);     // the silhouette under the crest
           float crest = exp(-abs(d) * 160.0);                          // the lit edge
-          col = mix(col, rgb(36.0, 78.0, 170.0), sheet * fade * (0.20 + 0.06 * k));
-          col += rgb(90.0, 140.0, 255.0) * crest * fade * (0.10 + 0.035 * k);
+          col = mix(col, rgb(206.0, 214.0, 232.0), sheet * fade * (0.20 + 0.06 * k));
+          col += rgb(255.0, 255.0, 255.0) * crest * fade * (0.035 + 0.01 * k);
         }
+        col = vec3(dot(col, vec3(0.299, 0.587, 0.114)));   // black and white
         gl_FragColor = vec4(toLinear(col), 1.0);
         #include <colorspace_fragment>
       }`;

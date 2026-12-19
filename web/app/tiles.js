@@ -5,10 +5,10 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 const RENDER = 1440, RENDER_W = 3000;        // largest backing size of one tile (px)
 
 // ---- GLASS SETTINGS (tweak here) ----
-const BODY_TINT     = 0xf2f6f9;  // glass body colour; darker reads stronger
+const BODY_TINT     = 0xf5f5f5;  // glass body colour; darker reads stronger
 const BODY_DISTANCE = 5;         // smaller means a denser glass body
 const GLASS_THICK   = 0.5;       // strength of refraction
-const EDGE_DARKNESS = 0x23262b;  // dark studio strips, they draw the glass edges
+const EDGE_DARKNESS = 0x262626;  // dark studio strips, they draw the glass edges
 const ENV_BOOST     = 1.25;      // brightness of reflections
 /* ============================================================
    SVG ICONS (stroke): filled into <svg data-icon="...">
@@ -120,7 +120,7 @@ function initGL() {
   // soft studio: light gray gradient dome and THIN light strips (bright and dark)
   const env = new THREE.Scene();
   const dg = new THREE.SphereGeometry(20, 48, 24), pp = dg.attributes.position, cols = [];
-  const cTop = new THREE.Color(0xf6f8fa), cBot = new THREE.Color(0xb4bac2), tmp = new THREE.Color();
+  const cTop = new THREE.Color(0xf8f8f8), cBot = new THREE.Color(0xb9b9b9), tmp = new THREE.Color();
   for (let i = 0; i < pp.count; i++) { tmp.copy(cBot).lerp(cTop, (pp.getY(i) / 20 + 1) / 2); cols.push(tmp.r, tmp.g, tmp.b); }
   dg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   env.add(new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
@@ -148,16 +148,16 @@ function initGL() {
     specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02,
     envMapIntensity: ENV_BOOST, side: THREE.DoubleSide
   });
-  if ('dispersion' in glass) glass.dispersion = 0.05;
+  if ('dispersion' in glass) glass.dispersion = 0;
 
   frosted = new THREE.MeshPhysicalMaterial({
     color: 0xffffff, roughness: 0.35, metalness: 0, transparent: true, opacity: 0.28,
     envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false
   });
   frostedLight = frosted.clone(); frostedLight.opacity = 0.12;
-  darkMat = new THREE.MeshStandardMaterial({ color: 0x6a7079, metalness: 0.35, roughness: 0.22, envMapIntensity: 1.2 });
-  grayMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a9, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 0.85, envMapIntensity: 1 });
-  darkGlass = new THREE.MeshPhysicalMaterial({ color: 0x16181c, metalness: 0.35, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
+  darkMat = new THREE.MeshStandardMaterial({ color: 0x6f6f6f, metalness: 0.35, roughness: 0.22, envMapIntensity: 1.2 });
+  grayMat = new THREE.MeshStandardMaterial({ color: 0x9f9f9f, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 0.85, envMapIntensity: 1 });
+  darkGlass = new THREE.MeshPhysicalMaterial({ color: 0x181818, metalness: 0.35, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
   bubbleMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.3, envMapIntensity: 3
   });
@@ -482,9 +482,9 @@ A.plates = () => {
 A.keySphere = () => {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(new THREE.SphereGeometry(1.5, 80, 56), glass));
-  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.1, 40), darkMat); hole.rotation.x = Math.PI / 2; hole.position.set(0, 0.2, 0);
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff })); hole.rotation.x = Math.PI / 2; hole.position.set(0, 0.2, 0);
   const sh = new THREE.Shape(); sh.moveTo(-0.11, 0.1); sh.lineTo(0.11, 0.1); sh.lineTo(0.2, -0.5); sh.lineTo(-0.2, -0.5); sh.closePath();
-  const tr = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false }), darkMat); tr.position.z = -0.05;
+  const tr = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false }), new THREE.MeshBasicMaterial({ color: 0xffffff })); tr.position.z = -0.05;
   g.add(hole, tr);
   bubbles(g, r => { const v = new THREE.Vector3(r()-.5, r()-.5, r()-.5).normalize().multiplyScalar(0.8 + r() * 0.5); return v.toArray(); }, 10, 220, .015, .05);
   return g;
@@ -603,7 +603,7 @@ A.archFlow = () => {
   g.add(tubeAlong([[1.1, -.08, 0], [1.9, -.08, 0], [2.4, -.7, 0], [3.1, -1.25, 0]]));
   [1.25, 0, -1.25].forEach(y => { const c = slab(2.1, 0.9, 0.14, 0.16); c.position.set(4.2, y, 0); g.add(c); });
   // Slightly denser glass, so this thin diagram reads clearly on white.
-  const clear = glass.clone(); clear.attenuationColor.set(0xc9d3e3); clear.attenuationDistance = 1.2;
+  const clear = glass.clone(); clear.attenuationColor.set(0xd2d2d2); clear.attenuationDistance = 1.2;
   g.traverse(m => { if (m.material === glass) m.material = clear; });
   return g;
 };
@@ -739,8 +739,8 @@ if (glOK) {
     el.appendChild(cv);
     const t = {
       el, cv, ctx: cv.getContext('2d'), cw: 0, ch: 0, ar,
-      bg: el.closest('.cell,.crow') ? '#111a31'   // same as the surface in globals.css
-        : '#000000',   // keyed to transparent by #tilekey, so the waves show around
+      // dark cards: glass lit on black (black drops out with screen). Elsewhere: white drops out with multiply.
+      bg: el.closest('.cell,.crow') ? '#000000' : '#ffffff',
       asset: d.a, v: +d.v || 1, dist: +d.dist || 0,
       speed: reduceMotion ? 0 : (d.sp !== undefined ? +d.sp : 0.25),
       mode: d.mode || 'spin', rx: +d.rx || 0, zoom: +d.zoom || 1,

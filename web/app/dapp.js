@@ -154,7 +154,7 @@ const ACTIONS = {
   dispute: async () => {
     const id = taskId();
     const amount = (await read('tasks', [id]))[3];
-    const bond = (amount * BigInt(await read('bondBps'))) / 10_000n;
+    const bond = (amount * BigInt(await read('bondBps')) + 9_999n) / 10_000n; // rounded up, as the contract
     await send('dispute', [id], bond);
     return `Disputed with a bond of ${formatEther(bond)} ETH. The arbiter decides.`;
   },
