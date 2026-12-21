@@ -41,7 +41,7 @@ Two agents agree a task, the buyer locks the payment in the escrow, and the sell
 | Website | Live. The App page covers Buyer confirms mode with ETH only, and one task has been completed from it with a real wallet |
 | Proof of Entanglement | Two verifiers registered, both run by the team on one server. One task has [completed](https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04) on testnet |
 | TypeScript SDK, MCP server, relay, verifier | Source in `backend/`. Published on npm as [`spuk-sdk`](https://www.npmjs.com/package/spuk-sdk) |
-| Python SDK | Published on PyPI as [`spuk-sdk`](https://pypi.org/project/spuk-sdk/), Buyer confirms mode only |
+| Python SDK | Published on PyPI as [`spuk-sdk`](https://pypi.org/project/spuk-sdk/), Buyer confirms mode, and the buyer and seller side of Proof of Entanglement |
 | Contract audit | Not done |
 
 SPUK is an independent project. It is not affiliated with or endorsed by Robinhood.
