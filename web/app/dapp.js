@@ -75,6 +75,12 @@ async function connectInjected() {
   if (!window.ethereum) throw new Error('No wallet extension found in this browser.');
   const [account] = await window.ethereum.request({ method: 'eth_requestAccounts' });
   wallet = createWalletClient({ account, chain, transport: custom(window.ethereum) });
+  // Both Connect buttons share this wallet, so both show it whichever one was used.
+  const navbar = document.getElementById('navwallet');
+  if (navbar) navbar.textContent = short(account);
+  const button = $('[data-do="wallet"]');
+  if (button) button.hidden = true;
+  if (reader) await showAccount();
 }
 
 // The navbar button uses the same wallet as the App page. The address is only shown, never logged.
@@ -82,8 +88,6 @@ const navWallet = document.getElementById('navwallet');
 navWallet?.addEventListener('click', async () => {
   try {
     await connectInjected();
-    const { address } = wallet.account;
-    navWallet.textContent = `${address.slice(0, 6)}…${address.slice(-4)}`;
   } catch (error) {
     navWallet.textContent = window.ethereum ? 'Not connected' : 'No wallet found';
     setTimeout(() => { navWallet.textContent = 'Connect Wallet'; }, 2500);
