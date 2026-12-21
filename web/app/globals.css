@@ -547,3 +547,5 @@ a.cell::before,a.cell:hover::before{border-radius:12px;background:#fff;color:#00
 /* phones: grid items must not grow past the screen because of long code lines or addresses */
 .split>*,.grid>*{min-width:0}#xaddr{overflow-wrap:anywhere}
 @media(max-width:1000px){#links .wbtn,#links .wbtn:hover{justify-content:center;height:44px;margin:6px 0 0;flex:none}}
+/* phones and touch screens have no pointer for the hand to follow, and it covered the text */
+@media(max-width:1000px),(pointer:coarse){.hand-layer{display:none}}
