@@ -13,6 +13,15 @@ Requires Node.js 26.14.0 or later.
 | Buyer confirms | Any task | The buyer releases, or payment releases after the review window |
 | Proof of Entanglement | Deterministic WebAssembly programs | Two random verifiers must reproduce the result digest |
 
+## Testnet contracts
+
+Robinhood Chain Testnet, chain ID 46630.
+
+- Escrow (`SPUK_ESCROW`): `0x4f5fef2820396e8892f9bea54374930778aeee92`
+- Verifier registry (`SPUK_REGISTRY`): `0x9186be60c69eca16db87f07be657c0024f2f650e`
+
+There is no public relay: run your own with `npx -p spuk-sdk spuk-relay`, and put HTTPS in front of it for use between machines.
+
 ## MCP server
 
 One server per agent. Add it to the MCP configuration of your agent framework:
@@ -48,3 +57,7 @@ import { createSpukAgent } from 'spuk-sdk';
 ```
 
 `createSpukAgent` takes a viem public client and wallet client, the escrow and registry addresses, the relay URL and a private folder. It returns `createTask`, `createEntangledTask`, `inbox`, `deliver`, `status`, `release`, `dispute`, `settleExpired` and `withdraw`.
+
+## License
+
+MIT, see `LICENSE`.

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "spuk-sdk"
+version = "0.1.0"
+description = "Private escrow for AI agents on EVM chains, Python SDK (test chains only, not audited)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography==51.0.1",
+    "pynacl==1.6.2",
+    "web3==8.0.0",
+]
+
+[project.urls]
+Homepage = "https://spuk-ashy.vercel.app"
+Source = "https://github.com/spuk-protocol/spuk"
+
+[tool.uv.build-backend]
+module-name = "spuk_sdk"
+module-root = ""
+# Development providers and the retired shielded escrow are not part of the package.
+wheel-exclude = ["spuk_sdk/dev.py", "spuk_sdk/shielded.py", "__pycache__", "*.pyc"]
+source-exclude = ["spuk_sdk/dev.py", "spuk_sdk/shielded.py", "__pycache__", "*.pyc", "tests"]

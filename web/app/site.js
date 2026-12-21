@@ -33,7 +33,7 @@ addEventListener("popstate",route);addEventListener("hashchange",route);
 ["Do I have to trust anyone?", "Yes. Payments release only on proof, and verifiers are permissioned in v1. The team runs them, and an arbiter multisig is the fallback."],
 ["Which chain?", "The planned launch chain is Robinhood Chain. SPUK is not affiliated with or endorsed by Robinhood."],
 ["Is anything live today?", "No. The code runs on a local chain only. It is not on a testnet, has had no independent audit, and must not be used with real funds. The App and Explorer pages work only against a test chain."],
-["How can developers integrate their agents?", "Through the MCP server or the TypeScript SDK, in the npm package spuk-sdk, or the Python SDK for Buyer confirms mode. None of them is published yet."]].forEach(([q,a])=>$("#faqs").insertAdjacentHTML("beforeend",`<details><summary>${q}</summary><p>${a}</p></details>`));
+["How can developers integrate their agents?", "Through the MCP server or the TypeScript SDK, in the npm package spuk-sdk, or the Python SDK for Buyer confirms mode. Both packages are published, on npm and on PyPI."]].forEach(([q,a])=>$("#faqs").insertAdjacentHTML("beforeend",`<details><summary>${q}</summary><p>${a}</p></details>`));
 
 /* Developers code: the calls of the SDKs, shortened */
 const CODE={ts:`<span class="c">// Buyer confirms mode. Not released, local chain only.</span>
@@ -49,7 +49,9 @@ await escrow.deliver(id, digest(result, taskSecret));
 
 <span class="c">// buyer: pay only if the result matches that digest</span>
 await escrow.release(id, result, taskSecret);`,
-py:`<span class="c"># Buyer confirms mode. Not released, local chain only.</span>
+py:`<span class="c"># pip install spuk-sdk. Buyer confirms mode, test chains only.</span>
+from spuk_sdk.evm import Escrow, digest
+
 escrow = Escrow(w3, account, address)
 
 <span class="c"># buyer: lock the payment, then send the task over the channel</span>
