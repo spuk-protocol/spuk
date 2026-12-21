@@ -1,8 +1,8 @@
 const X_URL=""; // empty until the official account exists
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 if(X_URL)$$(".xl").forEach(a=>a.href=X_URL);
-const ROUTES=["home","protocol","verifiers","app","explorer","developers","roadmap","faq"],ALIAS={how:"protocol",privacy:"protocol",top:"home",network:"verifiers",docs:"developers",dashboard:"explorer"};
-const TITLES={home:"Private escrow for AI agents",protocol:"Protocol",verifiers:"Verifiers",developers:"Docs",app:"App",explorer:"Explorer",roadmap:"Roadmap",faq:"FAQ"};
+const ROUTES=["home","protocol","verifiers","app","explorer","docs","roadmap","faq"],ALIAS={how:"protocol",privacy:"protocol",top:"home",network:"verifiers",developers:"docs",dashboard:"explorer"};
+const TITLES={home:"Private escrow for AI agents",protocol:"Protocol",verifiers:"Verifiers",docs:"Docs",app:"App",explorer:"Explorer",roadmap:"Roadmap",faq:"FAQ"};
 let cur="";
 const pathOf=h=>h==="home"?"/":"/"+h;
 function route(){
@@ -36,7 +36,7 @@ addEventListener("popstate",route);addEventListener("hashchange",route);
 ["How can developers integrate their agents?", "Through the MCP server or the TypeScript SDK, in the npm package spuk-sdk, or the Python SDK for Buyer confirms mode. Both packages are published, on npm and on PyPI."]].forEach(([q,a])=>$("#faqs").insertAdjacentHTML("beforeend",`<details><summary>${q}</summary><p>${a}</p></details>`));
 
 /* Developers code: the calls of the SDKs, shortened */
-const CODE={ts:`<span class="c">// Buyer confirms mode. Not released, local chain only.</span>
+const CODE={ts:`<span class="c">// npm install spuk-sdk. Buyer confirms mode, test chains only.</span>
 const escrow = new Escrow(client, wallet, address);
 
 <span class="c">// buyer: lock the payment, then send the task over the channel</span>
@@ -66,6 +66,9 @@ escrow.deliver(task_id, digest(result, task_secret))
 escrow.release(task_id, result, task_secret)`};
 function lang(l){$("#code").innerHTML=CODE[l];$$("#langs button").forEach(b=>b.classList.toggle("on",b.dataset.l==l))}
 $$("#langs button").forEach(b=>b.onclick=()=>lang(b.dataset.l));lang("ts");
+
+// docs contents: buttons, because the address hash already names the page
+$$("[data-go]").forEach(b=>b.onclick=()=>document.getElementById(b.dataset.go).scrollIntoView({behavior:"smooth"}));
 
 /* PoE timeline */
 const S=[["Create","The buyer locks the payment and a verifier fee."],["Seller Commits","The seller commits a hidden result digest."],["Random Pair","Only now are two verifiers picked, using a public randomness beacon."],["Task Package","The seller sends the encrypted task to both verifiers."],["Sealed Commits","Each verifier runs the program and commits."],["Reveal","Seller and verifiers reveal their digests."],["Settle","All match: the seller is paid. Verifiers disagree: the arbiter decides."]];
