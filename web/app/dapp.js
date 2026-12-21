@@ -232,6 +232,59 @@ async function explore() {
     : '<p>No tasks on this contract yet.</p>';
 }
 
+// Verifiers page: what each verifier did, counted from the tasks on chain.
+const statsAbi = parseAbi([
+  'struct Entangled { bytes32 programHash; bytes32 inputHash; uint256 fee; bytes32 sellerCommit; bytes32 sellerDigest; uint64 round; address[2] verifier; bytes32[2] commit; bytes32[2] digest; }',
+  'function getEntangled(uint256 id) view returns (Entangled)',
+  'function registry() view returns (address)',
+  'function verifiers(uint256) view returns (address)',
+  'function removedAt(address) view returns (uint256)',
+]);
+
+async function verifierStats() {
+  if (!deployment?.entanglement) return void ($('#vsum').textContent = 'No contract is deployed for this site yet.');
+  // Many small reads, sent to the node in batches.
+  const node = createPublicClient({ chain, transport: http(deployment.rpc, { batch: true }) });
+  const escrow = { address: deployment.entanglement, abi: statsAbi };
+  const registry = await node.readContract({ ...escrow, functionName: 'registry' });
+  const rows = new Map();
+  for (let i = 0n; ; i++) {
+    const address = await node.readContract({ address: registry, abi: statsAbi, functionName: 'verifiers', args: [i] }).catch(() => undefined);
+    if (!address) break;
+    const removed = await node.readContract({ address: registry, abi: statsAbi, functionName: 'removedAt', args: [address] });
+    rows.set(address, { active: !removed, picked: 0, revealed: 0, agreed: 0, missed: 0 });
+  }
+  // shortcut: reads the last 500 tasks on every visit. An indexer replaces this when there are more.
+  const count = await read('taskCount');
+  const ids = [];
+  for (let id = count; id > 0n && ids.length < 500; id--) ids.push(id);
+  const tasks = await Promise.all(ids.map((id) => Promise.all([
+    node.readContract({ address: deployment.entanglement, abi, functionName: 'tasks', args: [id] }),
+    node.readContract({ ...escrow, functionName: 'getEntangled', args: [id] }),
+  ])));
+  const empty = /^0x0+$/;
+  let assigned = 0, closed = 0, escalated = 0;
+  for (const [task, extra] of tasks) {
+    const state = task[8];
+    if (empty.test(extra.verifier[0])) continue;
+    assigned++;
+    if (state === 4) closed++;
+    if (state === 9) escalated++;
+    extra.verifier.forEach((address, i) => {
+      const row = rows.get(address);
+      if (!row) return;
+      row.picked++;
+      if (!empty.test(extra.digest[i])) {
+        row.revealed++;
+        if (extra.digest[i] === extra.digest[1 - i]) row.agreed++;
+      } else if (state === 4 || state === 9) row.missed++;
+    });
+  }
+  $('#vsum').textContent = `${assigned} tasks assigned to verifiers: ${closed} closed, ${escalated} waiting for the arbiter.`;
+  $('#vbody').innerHTML = `<table><tr><th>Verifier</th><th>Status</th><th>Picked</th><th>Revealed</th><th>Agreed with the other</th><th>Missed</th></tr>${[...rows].map(
+    ([address, r]) => `<tr><td>${short(address)}</td><td>${r.active ? 'listed' : 'removed'}</td><td>${r.picked}</td><td>${r.revealed}</td><td>${r.agreed}</td><td>${r.missed}</td></tr>`).join('')}</table>`;
+}
+
 function explain(error) {
   return error instanceof BaseError ? error.shortMessage : error.message || 'That did not work.';
 }
@@ -265,6 +318,9 @@ if (deployment) {
   say('No contract is deployed for this site yet, so these actions are switched off.');
   $('#xbody').innerHTML = '<p>No contract is deployed for this site yet.</p>';
 }
-const onRoute = () => { if (location.pathname === '/explorer') explore().catch((error) => { $('#xbody').textContent = explain(error); }); };
+const onRoute = () => {
+  if (location.pathname === '/explorer') explore().catch((error) => { $('#xbody').textContent = explain(error); });
+  if (location.pathname === '/verifiers') verifierStats().catch((error) => { $('#vsum').textContent = explain(error); });
+};
 addEventListener('route', onRoute);   // sent by site.js on every page change
 onRoute();

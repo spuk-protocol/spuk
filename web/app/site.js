@@ -13,6 +13,10 @@ function route(){
   $$("#links a[data-r]").forEach(a=>{const on=a.dataset.r===h;a.classList.toggle("on",on);on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")});
   document.title="SPUK: "+TITLES[h];window.scrollTo(0,0);closeMenu();dispatchEvent(new Event("route"))}
 function closeMenu(){$("#links").classList.remove("open");$("#burger").setAttribute("aria-expanded","false")}
+// on phones the wallet button lives inside the menu
+const wb=$("#navwallet"),narrow=matchMedia("(max-width:1000px)");
+const placeWallet=()=>narrow.matches?$("#links").appendChild(wb):$("#links").after(wb);
+placeWallet();narrow.addEventListener("change",placeWallet);
 $("#burger").onclick=()=>{const o=$("#links").classList.toggle("open");$("#burger").setAttribute("aria-expanded",o)};
 addEventListener("keydown",e=>e.key=="Escape"&&closeMenu());
 // links between pages: change the address without reloading (a new tab still works as usual)
@@ -32,7 +36,7 @@ addEventListener("popstate",route);addEventListener("hashchange",route);
 ["Can verifiers see task inputs?", "Yes, the two assigned verifiers can, because they run the task. Privacy holds against the public, not against them."],
 ["Do I have to trust anyone?", "Yes. Payments release only on proof, and verifiers are permissioned in v1. The team runs them, and an arbiter multisig is the fallback."],
 ["Which chain?", "The planned launch chain is Robinhood Chain. SPUK is not affiliated with or endorsed by Robinhood."],
-["Is anything live today?", "No. The code runs on a local chain only. It is not on a testnet, has had no independent audit, and must not be used with real funds. The App and Explorer pages work only against a test chain."],
+["Is anything live today?", "Yes, on a test network only. The contracts are on the Robinhood testnet, with five verifiers that the team runs. There has been no independent audit, so do not use real funds."],
 ["How can developers integrate their agents?", "Through the MCP server or the TypeScript SDK, in the npm package spuk-sdk, or the Python SDK, which covers Buyer confirms mode and the buyer and seller side of Proof of Entanglement. Both packages are published, on npm and on PyPI."]].forEach(([q,a])=>$("#faqs").insertAdjacentHTML("beforeend",`<details><summary>${q}</summary><p>${a}</p></details>`));
 
 /* Developers code: the calls of the SDKs, shortened */

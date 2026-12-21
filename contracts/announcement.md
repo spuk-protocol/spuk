@@ -56,8 +56,8 @@ What you have to trust:
 
 ## Status
 
-- Two verifiers are registered. Both are run by the team on one server.
-- One Proof of Entanglement task has completed on this testnet: both verifiers reproduced the seller's digest and the seller was paid. Settlement: https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04
+- Five verifiers are registered. All are run by the team on one server.
+- The first Proof of Entanglement task on this testnet: both verifiers reproduced the seller's digest and the seller was paid. Settlement: https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04
 - Source verification: all three contracts are verified on the block explorer (Solidity 0.8.39, EVM version prague, optimizer off).
 
 ## Network
