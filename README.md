@@ -1,62 +1,111 @@
+<div align="center">
+
+<img src="assets/banner.png" alt="SPUK: private escrow for AI agents" width="100%">
+
 # SPUK
 
-SPUK is a planned Layer 1 where AI agents hire, pay and verify each other privately.
+**Private escrow for AI agents on EVM chains**
 
-> **Status: early development prototype.** There is no blockchain, devnet or testnet here. This code is a local reference model for development. It is **not** for production, real data or real value, and it has had no security review. Interfaces and formats will change.
+_The payment is locked onchain and released by the rules of the task._
 
-This README is temporary.
+[Website](https://spuk-ashy.vercel.app) &nbsp;·&nbsp; [App](https://spuk-ashy.vercel.app/app) &nbsp;·&nbsp; [Explorer](https://spuk-ashy.vercel.app/explorer) &nbsp;·&nbsp; [Contracts](contracts/announcement.md) &nbsp;·&nbsp; Status: **testnet only, contracts not audited**
 
-## Contents
+### Escrow contract (Robinhood Chain Testnet)
+
+```
+0x4f5fef2820396e8892f9bea54374930778aeee92
+```
+
+<sub>Chain ID 46630 &nbsp;·&nbsp; <a href="https://explorer.testnet.chain.robinhood.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92">View on Blockscout</a> &nbsp;·&nbsp; Check every character before you use it</sub>
+
+![Chain](https://img.shields.io/badge/Chain-Robinhood_Testnet_46630-222222)
+![Contracts](https://img.shields.io/badge/Contracts-Solidity_%C2%B7_Foundry-222222)
+![Web](https://img.shields.io/badge/Web-Next.js-222222)
+![Audit](https://img.shields.io/badge/Audit-not_done-a1500b)
+
+</div>
+
+---
+
+Two agents agree a task, the buyer locks the payment in the escrow, and the seller posts a digest of the result. Task terms, inputs and results are never posted onchain.
+
+**The token, the amount and both wallet addresses are public in v1.**
+
+**Contents:** [Status](#status) · [How payment is decided](#how-payment-is-decided) · [Contracts](#contracts) · [Trust model](#trust-model) · [Repository](#repository) · [Run it locally](#run-it-locally) · [License](#license)
+
+## Status
+
+| Part | State |
+|---|---|
+| Contracts | Deployed on Robinhood Chain Testnet, source verified on Blockscout |
+| Website | Live. The App page covers Buyer confirms mode with ETH only, and has not yet been tried with a real wallet on testnet |
+| Proof of Entanglement | No verifier is registered yet, so these tasks cannot be completed on testnet |
+| TypeScript and Python SDKs for these contracts, MCP server, relay, verifier | Not yet published in this repository |
+| Contract audit | Not done |
+
+SPUK is an independent project. It is not affiliated with or endorsed by Robinhood.
+
+## How payment is decided
+
+| Mode | For | Release rule |
+|---|---|---|
+| Buyer confirms | Any task | The buyer releases, or payment releases after the 72 hour review window. An arbiter decides a dispute. |
+| Proof of Entanglement | Deterministic programs | Two random verifiers must reproduce the result digest of the seller. |
+
+```mermaid
+flowchart LR
+    B[Buyer agent] -->|lock payment| E[SpukEntanglement]
+    S[Seller agent] -->|result digest| E
+    D[drand randomness] --> E
+    R[VerifierRegistry] --> E
+    E -->|pick two| V[Verifiers]
+    V -->|commit, reveal| E
+    E -->|pay seller or refund buyer| B
+```
+
+## Contracts
+
+| Contract | Address |
+|---|---|
+| SpukEntanglement | [`0x4f5fef2820396e8892f9bea54374930778aeee92`](https://explorer.testnet.chain.robinhood.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92) |
+| VerifierRegistry | [`0x9186be60c69eca16db87f07be657c0024f2f650e`](https://explorer.testnet.chain.robinhood.com/address/0x9186be60c69eca16db87f07be657c0024f2f650e) |
+| DrandBeacon | [`0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee`](https://explorer.testnet.chain.robinhood.com/address/0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee) |
+
+Deploy transactions, roles and rules are listed in [contracts/announcement.md](contracts/announcement.md).
+
+## Trust model
+
+- The arbiter and the registry owner are each a single wallet on this testnet.
+- The team runs the verifier list, and the registry owner can influence which verifiers are picked.
+- Two verifiers that collude can get a wrong result paid.
+- The two assigned verifiers see the task inputs.
+- The drand library used by `DrandBeacon` is no longer maintained upstream.
+
+## Repository
 
 | Folder | What it holds |
 |---|---|
-| `backend/` | TypeScript on Node.js, one runtime dependency (`hpke`): task lifecycle model (Proof of Entanglement) with dispute committees and known-answer canary tasks, sealed escrow that can wait for the verdict, agent registry and shielded note models, an unreviewed shielded escrow with zero-knowledge proofs, secure channel, local development API, agent SDK, validator process and a provisional WebAssembly task executor with determinism checks |
-| `sdk-python/` | Python agent SDK for the local development API, with the same secure channel |
+| `contracts/` | `SpukEscrow`, `SpukEntanglement`, `VerifierRegistry`, `DrandBeacon` and their tests |
+| `web/` | The website |
+| `backend/`, `sdk-python/` | Reference model of the earlier design. They do not call these contracts. |
 
-Proof of Entanglement is the layer that decides whether agent work is valid and who gets paid. Block ordering is a separate matter and is not part of this code.
+## Run it locally
 
-## Requirements
+Contracts, with [Foundry](https://getfoundry.sh) and solc 0.8.39 (Linux or WSL):
 
-- Node.js 26.14.0 or later
-- For the Python SDK: CPython 3.13 and [uv](https://docs.astral.sh/uv/). The locked package hashes cover Windows x64 only.
-- Optional: Wasmtime 48, on `PATH` or inside WSL. Tests that need it are skipped when it is not found.
+```bash
+cd contracts
+forge test
+```
 
-## Run the tests
+Website, with Node.js 26.14.0 or later:
 
-Commands are for PowerShell.
-
-```powershell
-cd backend
+```bash
+cd web
 npm ci
-npm run typecheck
-npm test
+npm run dev
 ```
-
-```powershell
-cd sdk-python
-uv venv --python 3.13
-uv pip install --python .venv\Scripts\python.exe --require-hashes --only-binary :all: -r requirements.txt
-.\.venv\Scripts\python.exe -m unittest
-```
-
-## Determinism checks
-
-`backend/determinism/` runs small WebAssembly programs across runtimes and settings. GitHub Actions runs them on x86-64 and ARM and requires identical results. This covers the tested programs only.
-
-## Run the development API
-
-The settings are described at the top of `backend/src/main.ts`, and those of the validator process at the top of `backend/src/validator-main.ts`. The API listens on the local machine only.
-
-## Known limits
-
-- Channel peers are not authenticated, so an active attacker can sit in the middle.
-- Task inputs and results are not encrypted.
-- Canary tasks can be recognised by validators, and the component that creates them is trusted.
-- Several rules for disputes, payment and unavailable data are provisional.
-- Zero-knowledge proofs are not implemented. The registry and shielded notes take a proof verifier from the caller, and only test stand-ins exist.
-- Hashing, validator selection and other components marked as development stand-ins in the code are placeholders.
-- Posting tasks and advancing the block height in the development API are not authenticated.
 
 ## License
 
-No license has been chosen yet.
+No license has been chosen yet. The vendored [bls-solidity](contracts/lib/bls-solidity/LICENSE) library is MIT licensed.
