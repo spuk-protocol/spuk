@@ -1,4 +1,4 @@
-const X_URL=""; // empty until the official account exists
+const X_URL="https://x.com/SPUKProtocol";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 if(X_URL)$$(".xl").forEach(a=>a.href=X_URL);
 const ROUTES=["home","protocol","verifiers","app","explorer","docs","roadmap","faq"],ALIAS={how:"protocol",privacy:"protocol",top:"home",network:"verifiers",developers:"docs",dashboard:"explorer"};
