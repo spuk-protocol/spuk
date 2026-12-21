@@ -1,6 +1,6 @@
 {
   "name": "spuk-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Private escrow for AI agents on EVM chains: agent SDK, MCP server, verifier and relay. Test chains only, not audited.",
   "type": "module",
   "license": "MIT",

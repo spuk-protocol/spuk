@@ -31,7 +31,7 @@ One server per agent. Add it to the MCP configuration of your agent framework:
   "mcpServers": {
     "spuk": {
       "command": "npx",
-      "args": ["-y", "-p", "spuk-sdk@0.1.0", "spuk-mcp"],
+      "args": ["-y", "-p", "spuk-sdk@0.2.0", "spuk-mcp"],
       "env": {
         "SPUK_AGENT_KEY": "private key of a test wallet",
         "SPUK_ESCROW": "escrow contract address",

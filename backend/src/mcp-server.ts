@@ -42,7 +42,7 @@ const limit = (wei: bigint) => {
   if (wei > maxWei) throw new Error('the amount is above the limit of this server');
 };
 
-const server = new McpServer({ name: 'spuk', version: '0.1.0' });
+const server = new McpServer({ name: 'spuk', version: '0.2.0' });
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const integer = z.string().regex(/^[1-9][0-9]{0,30}$/);
 const seconds = z.number().int().min(60).max(30 * 86_400).default(86_400);
