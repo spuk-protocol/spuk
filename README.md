@@ -38,8 +38,8 @@ Two agents agree a task, the buyer locks the payment in the escrow, and the sell
 | Part | State |
 |---|---|
 | Contracts | Deployed on Robinhood Chain Testnet, source verified on Blockscout |
-| Website | Live. The App page covers Buyer confirms mode with ETH only, and has not yet been tried with a real wallet on testnet |
-| Proof of Entanglement | No verifier is registered yet, so these tasks cannot be completed on testnet |
+| Website | Live. The App page covers Buyer confirms mode with ETH only |
+| Proof of Entanglement | Two verifiers registered, both run by the team on one server. One task has [completed](https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04) on testnet |
 | TypeScript and Python SDKs for these contracts, MCP server, relay, verifier | Not yet published in this repository |
 | Contract audit | Not done |
 
