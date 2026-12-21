@@ -63,29 +63,75 @@ async function send(functionName, args, value) {
   return receipt.logs;
 }
 
+// Shows either the connect prompt or the account with the task forms.
 async function showAccount() {
-  if (!wallet) return;
-  const [balance, credit] = await Promise.all([
-    reader.getBalance({ address: wallet.account.address }), read('credit', [zeroAddress, wallet.account.address]),
-  ]);
-  $('#awho').textContent = `${wallet.account.address} · wallet ${formatEther(balance)} ETH · to withdraw ${formatEther(credit)} ETH`;
+  const on = Boolean(wallet);
+  $('#agate').hidden = on;
+  $('#awho').hidden = !on;
+  $('#aforms').hidden = !on;
+  const navbar = document.getElementById('navwallet');
+  if (navbar) navbar.textContent = on ? short(wallet.account.address) : 'Connect Wallet';
+  if (!on) menu.hidden = true;
+  if (!on || !reader) return;
+  const { address } = wallet.account;
+  $('#aaddr').textContent = address;
+  const [balance, credit] = await Promise.all([reader.getBalance({ address }), read('credit', [zeroAddress, address])]);
+  $('#abal').textContent = `${formatEther(balance)} ETH`;
+  $('#acred').textContent = `${formatEther(credit)} ETH`;
 }
+
+const useAccount = (account) => createWalletClient({ account, chain, transport: custom(window.ethereum) });
+
+async function disconnect() {
+  wallet = undefined;
+  // Asks the extension to forget this site. Not every wallet supports it.
+  await window.ethereum?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }).catch(() => {});
+}
+
+// Switching accounts in the extension switches the account here too.
+window.ethereum?.on?.('accountsChanged', ([account]) => {
+  if (!wallet || wallet.transport.type !== 'custom') return;
+  wallet = account ? useAccount(account) : undefined;
+  showAccount().catch(() => {});
+});
 
 async function connectInjected() {
   if (!window.ethereum) throw new Error('No wallet extension found in this browser.');
   const [account] = await window.ethereum.request({ method: 'eth_requestAccounts' });
-  wallet = createWalletClient({ account, chain, transport: custom(window.ethereum) });
-  // Both Connect buttons share this wallet, so both show it whichever one was used.
-  const navbar = document.getElementById('navwallet');
-  if (navbar) navbar.textContent = short(account);
-  const button = $('[data-do="wallet"]');
-  if (button) button.hidden = true;
-  if (reader) await showAccount();
+  wallet = useAccount(account);
+  await showAccount();
 }
 
 // The navbar button uses the same wallet as the App page. The address is only shown, never logged.
 const navWallet = document.getElementById('navwallet');
+const menu = document.body.appendChild(document.createElement('div'));
+menu.id = 'wmenu';
+menu.hidden = true;
+menu.innerHTML = '<button type="button" data-w="copy">Copy address</button><button type="button" data-w="disconnect">Disconnect</button>';
+const openMenu = (open) => {
+  menu.hidden = !open;
+  navWallet.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const box = navWallet.getBoundingClientRect();
+  menu.style.top = `${box.bottom + 8}px`;
+  menu.style.right = `${document.documentElement.clientWidth - box.right}px`;
+};
+document.addEventListener('click', (event) => {
+  if (!menu.hidden && !menu.contains(event.target) && !navWallet.contains(event.target)) openMenu(false);
+});
+addEventListener('keydown', (event) => { if (event.key === 'Escape' && !menu.hidden) openMenu(false); });
+menu.addEventListener('click', async (event) => {
+  const choice = event.target.dataset.w;
+  if (!choice || !wallet) return;
+  openMenu(false);
+  if (choice === 'copy') return void navigator.clipboard?.writeText(wallet.account.address).catch(() => {});
+  await disconnect();
+  say('Wallet disconnected.');
+  await showAccount();
+});
+
 navWallet?.addEventListener('click', async () => {
+  if (wallet) return openMenu(menu.hidden);
   try {
     await connectInjected();
   } catch (error) {
@@ -122,6 +168,7 @@ async function describe(id) {
 
 const ACTIONS = {
   wallet: async () => { await connectInjected(); return 'Wallet connected.'; },
+  disconnect: async () => { await disconnect(); return 'Wallet disconnected.'; },
   buyer: async () => { await connectLocal(0); return 'Using the local test buyer.'; },
   seller: async () => { await connectLocal(1); return 'Using the local test seller.'; },
   create: async () => {
@@ -129,6 +176,7 @@ const ACTIONS = {
     if (!isAddress(seller)) throw new Error('The seller address is not valid.');
     if (!/^\d+(\.\d{1,18})?$/.test(amount) || !Number(amount)) throw new Error('Enter an amount in ETH.');
     if (!terms) throw new Error('Describe the task.');
+    if (!(Number(hours) > 0)) throw new Error('Enter the hours to deliver, for example 24.');
     const secret = `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
     const value = parseEther(amount);
     const { timestamp } = await reader.getBlock();
