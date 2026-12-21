@@ -2,7 +2,7 @@
 inside HPKE, then AEAD. The initiator sends a one-time public key; the responder
 seals two fresh channel keys to it.
 
-Same wire format as backend/src/channel.ts. All primitives come from `cryptography`.
+Same wire format as backend/src/channel.ts. Primitives come from `cryptography`, and XChaCha20 from PyNaCl.
 
 Provisional: each side signs the handshake with its Ed25519 agent key and checks
 it against the peer key it already expects. The handshake is not reviewed: no real
@@ -14,15 +14,36 @@ import threading
 from dataclasses import dataclass, field
 from typing import Callable, Literal
 
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives import hpke
 from cryptography.hazmat.primitives.asymmetric import ed25519, mlkem, x25519
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-# Both are supported; the choice between them is not settled.
-Aead = Literal["chacha20-poly1305", "aes-256-gcm"]
-_AEADS = {"chacha20-poly1305": ChaCha20Poly1305, "aes-256-gcm": AESGCM}
+
+
+class _XChaCha:
+    """XChaCha20-Poly1305 from libsodium (requirements-evm.txt), shaped like the `cryptography` AEADs."""
+
+    def __init__(self, key: bytes) -> None:
+        from nacl import bindings, exceptions
+
+        self._key, self._nacl, self._failed = key, bindings, exceptions.CryptoError
+
+    def encrypt(self, nonce: bytes, data: bytes, aad: None) -> bytes:
+        return self._nacl.crypto_aead_xchacha20poly1305_ietf_encrypt(data, aad, nonce, self._key)
+
+    def decrypt(self, nonce: bytes, data: bytes, aad: None) -> bytes:
+        try:
+            return self._nacl.crypto_aead_xchacha20poly1305_ietf_decrypt(data, aad, nonce, self._key)
+        except self._failed:
+            raise InvalidTag from None
+
+
+# The EVM escrow uses XChaCha20-Poly1305; the other two serve the older development API.
+Aead = Literal["xchacha20-poly1305", "chacha20-poly1305", "aes-256-gcm"]
+_AEADS = {"xchacha20-poly1305": _XChaCha, "chacha20-poly1305": ChaCha20Poly1305, "aes-256-gcm": AESGCM}
+_NONCE_BYTES = {"xchacha20-poly1305": 24}  # the others use 12
 
 # This suite protects the channel keys only; messages use the agreed AEAD.
 _SUITE = hpke.Suite(hpke.KEM.MLKEM768_X25519, hpke.KDF.HKDF_SHA256, hpke.AEAD.CHACHA20_POLY1305)
@@ -63,6 +84,7 @@ class Session:
             raise ValueError("keys must be 256 bits")
         if send_key == receive_key:
             raise ValueError("each direction needs its own key")
+        self._nonce_bytes = _NONCE_BYTES.get(aead, 12)
         self._send = _AEADS[aead](send_key)
         self._receive = _AEADS[aead](receive_key)
         self._sent = 0
@@ -73,13 +95,13 @@ class Session:
     def seal(self, plaintext: bytes) -> bytes:
         with self._lock:
             # The nonce is a per-direction message counter.
-            nonce = self._sent.to_bytes(12, "big")
+            nonce = self._sent.to_bytes(self._nonce_bytes, "big")
             self._sent += 1
         return self._send.encrypt(nonce, plaintext, None)
 
     def open(self, message: bytes) -> bytes:
         with self._lock:
-            plaintext = self._receive.decrypt(self._received.to_bytes(12, "big"), message, None)
+            plaintext = self._receive.decrypt(self._received.to_bytes(self._nonce_bytes, "big"), message, None)
             self._received += 1
         return plaintext
 

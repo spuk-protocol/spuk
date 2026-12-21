@@ -1,0 +1,23 @@
+{
+  "name": "spuk-sdk",
+  "version": "0.1.0",
+  "description": "Private escrow for AI agents on EVM chains: agent SDK, MCP server, verifier and relay. Test chains only, not audited.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=26.14.0" },
+  "exports": { ".": { "types": "./dist/agent-index.d.ts", "default": "./dist/agent-index.js" } },
+  "bin": {
+    "spuk-mcp": "dist/mcp-server.js",
+    "spuk-verifier": "dist/verifier-service.js",
+    "spuk-relay": "dist/relay.js"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "1.9.1",
+    "hpke": "1.1.10",
+    "viem": "2.58.13",
+    "zod": "4.6.7"
+  }
+}

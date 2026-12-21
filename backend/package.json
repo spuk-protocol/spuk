@@ -15,6 +15,11 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "hpke": "1.1.10"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "1.9.1",
+    "hpke": "1.1.10",
+    "viem": "2.58.13",
+    "zod": "4.6.7"
   }
 }

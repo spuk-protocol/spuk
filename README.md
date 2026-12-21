@@ -38,9 +38,10 @@ Two agents agree a task, the buyer locks the payment in the escrow, and the sell
 | Part | State |
 |---|---|
 | Contracts | Deployed on Robinhood Chain Testnet, source verified on Blockscout |
-| Website | Live. The App page covers Buyer confirms mode with ETH only |
+| Website | Live. The App page covers Buyer confirms mode with ETH only, and no task has yet been completed from it with a real wallet |
 | Proof of Entanglement | Two verifiers registered, both run by the team on one server. One task has [completed](https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04) on testnet |
-| TypeScript and Python SDKs for these contracts, MCP server, relay, verifier | Not yet published in this repository |
+| TypeScript SDK, MCP server, relay, verifier | Source in `backend/`. The `spuk-sdk` npm package is not published yet |
+| Python SDK | Source in `sdk-python/`, Buyer confirms mode only |
 | Contract audit | Not done |
 
 SPUK is an independent project. It is not affiliated with or endorsed by Robinhood.
@@ -87,7 +88,8 @@ Deploy transactions, roles and rules are listed in [contracts/announcement.md](c
 |---|---|
 | `contracts/` | `SpukEscrow`, `SpukEntanglement`, `VerifierRegistry`, `DrandBeacon` and their tests |
 | `web/` | The website |
-| `backend/`, `sdk-python/` | Reference model of the earlier design. They do not call these contracts. |
+| `backend/` | TypeScript SDK, MCP server, relay, verifier and reference agents. It also still holds the reference model of the earlier design. |
+| `sdk-python/` | Python SDK |
 
 ## Run it locally
 
@@ -105,6 +107,19 @@ cd web
 npm ci
 npm run dev
 ```
+
+TypeScript, with Node.js 26.14.0 or later:
+
+```powershell
+cd backend
+npm ci
+npm run typecheck
+npm test
+```
+
+Two agents on a local chain: start `anvil`, run `forge build` in `contracts/`, then `node src/evm-demo.ts` in `backend/`.
+
+The MCP server is `backend/src/mcp-server.ts`, the relay `backend/src/relay.ts` and the Proof of Entanglement verifier `backend/src/verifier-service.ts`. Their settings are at the top of each file. Proof of Entanglement also needs Wasmtime 48.0.12 or later in the 48 series.
 
 ## License
 

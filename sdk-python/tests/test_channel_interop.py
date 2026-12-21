@@ -1,5 +1,6 @@
 """The Python and Node.js channels must work together, in both directions."""
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat,
 from spuk_sdk import Answer, Identity, Offer, accept_offer, complete_offer, create_offer
 
 AEADS = ("chacha20-poly1305", "aes-256-gcm")
+if importlib.util.find_spec("nacl"):  # requirements-evm.txt
+    AEADS += ("xchacha20-poly1305",)
 
 
 class NodePeer:

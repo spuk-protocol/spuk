@@ -10,9 +10,10 @@ import { createCipheriv, createDecipheriv, createPublicKey, randomBytes, sign, v
 import type { KeyObject } from 'node:crypto';
 import { AEAD_ChaCha20Poly1305, CipherSuite, KDF_HKDF_SHA256, KEM_MLKEM768_X25519 } from 'hpke';
 import type { Key } from 'hpke';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 
-/** Both are supported; the choice between them is not settled. */
-export type Aead = 'chacha20-poly1305' | 'aes-256-gcm';
+/** The EVM escrow uses XChaCha20-Poly1305; the other two serve the older development API. */
+export type Aead = 'xchacha20-poly1305' | 'chacha20-poly1305' | 'aes-256-gcm';
 
 export interface Offer { key: Buffer }
 export interface Answer { sealed: Buffer; signature: Buffer }
@@ -24,7 +25,7 @@ const TAG_BYTES = 16;
 const ENC_BYTES = 1120; // X-Wing encapsulation
 const KEY_BYTES = 32;
 // This suite protects the channel keys only; messages use the agreed AEAD.
-const suite = new CipherSuite(KEM_MLKEM768_X25519, KDF_HKDF_SHA256, AEAD_ChaCha20Poly1305);
+export const suite = new CipherSuite(KEM_MLKEM768_X25519, KDF_HKDF_SHA256, AEAD_ChaCha20Poly1305);
 const info = Buffer.from('spuk-dev-channel');
 const encodeKey = (key: KeyObject) => key.export({ type: 'spki', format: 'der' });
 
@@ -58,12 +59,17 @@ export class Session {
 
   // The nonce is a per-direction message counter, so it never repeats under a key.
   #nonce(counter: bigint): Buffer {
-    const nonce = Buffer.alloc(12);
-    nonce.writeBigUInt64BE(counter, 4);
+    const nonce = Buffer.alloc(this.#aead === 'xchacha20-poly1305' ? 24 : 12);
+    nonce.writeBigUInt64BE(counter, nonce.length - 8);
     return nonce;
   }
 
   seal(plaintext: Buffer): Buffer {
+    if (this.#aead === 'xchacha20-poly1305') {
+      const sealed = Buffer.from(xchacha20poly1305(this.#sendKey, this.#nonce(this.#sent)).encrypt(plaintext));
+      this.#sent += 1n;
+      return sealed;
+    }
     const cipher = createCipheriv(this.#aead as 'chacha20-poly1305', this.#sendKey, this.#nonce(this.#sent), { authTagLength: TAG_BYTES });
     const body = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
     this.#sent += 1n;
@@ -73,6 +79,11 @@ export class Session {
   /** Messages must arrive in order; replayed, reordered or changed messages throw. */
   open(message: Buffer): Buffer {
     if (message.length < TAG_BYTES) throw new Error('message too short');
+    if (this.#aead === 'xchacha20-poly1305') {
+      const opened = Buffer.from(xchacha20poly1305(this.#receiveKey, this.#nonce(this.#received)).decrypt(message));
+      this.#received += 1n;
+      return opened;
+    }
     const decipher = createDecipheriv(this.#aead as 'chacha20-poly1305', this.#receiveKey, this.#nonce(this.#received), { authTagLength: TAG_BYTES });
     decipher.setAuthTag(message.subarray(message.length - TAG_BYTES));
     const plaintext = Buffer.concat([decipher.update(message.subarray(0, message.length - TAG_BYTES)), decipher.final()]);
