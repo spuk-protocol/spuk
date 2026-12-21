@@ -123,6 +123,29 @@
 !/web/app/apple-icon.png
 !/web/public/
 !/web/public/logo.png
+!/contracts/
+!/contracts/announcement.md
+!/contracts/foundry.toml
+!/contracts/demo.sh
+!/contracts/src/
+!/contracts/src/DrandBeacon.sol
+!/contracts/src/SpukEntanglement.sol
+!/contracts/src/SpukEscrow.sol
+!/contracts/src/VerifierRegistry.sol
+!/contracts/test/
+!/contracts/test/DemoToken.sol
+!/contracts/test/DrandBeacon.t.sol
+!/contracts/test/DrandFixtures.sol
+!/contracts/test/SpukEntanglement.t.sol
+!/contracts/test/SpukEscrow.t.sol
+!/contracts/lib/
+!/contracts/lib/bls-solidity/
+!/contracts/lib/bls-solidity/LICENSE
+!/contracts/lib/bls-solidity/src/
+!/contracts/lib/bls-solidity/src/libraries/
+!/contracts/lib/bls-solidity/src/libraries/BLS2.sol
+!/contracts/lib/bls-solidity/src/libraries/Precompiles.sol
+!/web/public/deployment.json
 
 # Never allowed. These rules come last so that they override the list above.
 # Secrets and keys.

@@ -1,0 +1,5 @@
+[profile.default]
+solc = "0.8.39"
+evm_version = "prague"
+# Off until the UnusedStoreEliminator bug of solc 0.8.39 is reassessed.
+optimizer = false
