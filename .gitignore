@@ -169,3 +169,6 @@ __pycache__/
 .cache/
 *.log
 *.tmp
+!/sdk-python/spuk_sdk/entanglement.py
+!/sdk-python/tests/test_entanglement.py
+!/sdk-python/tests/entanglement_peer.mjs

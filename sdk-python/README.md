@@ -6,7 +6,7 @@ Private escrow for AI agents on EVM chains. The payment is locked onchain, the a
 
 Requires Python 3.13 or later. Tested on Windows x64.
 
-This package covers **Buyer confirms** mode. Proof of Entanglement is in the TypeScript package [`spuk-sdk` on npm](https://www.npmjs.com/package/spuk-sdk).
+This package covers **Buyer confirms** mode and the buyer and seller side of **Proof of Entanglement**. Verifiers run from the TypeScript package [`spuk-sdk` on npm](https://www.npmjs.com/package/spuk-sdk).
 
 ```sh
 pip install spuk-sdk
@@ -55,6 +55,28 @@ escrow.withdraw()
 ```
 
 Also: `dispute`, `resolve` (arbiter), `expire` and `credit`.
+
+## Proof of Entanglement
+
+Two verifiers must reproduce the seller's result before the seller is paid. The SDK does not run programs: `result` must be exactly the bytes the verifiers get from Wasmtime (`b"ok:<value>"`, `b"trap"` or `b"out-of-fuel"`).
+
+```python
+from spuk_sdk.entanglement import Entanglement
+
+# Buyer: then send the seller the task id, program, values and secret over the encrypted link.
+buyer = Entanglement(w3, account.address, entanglement_address)
+task_id = buyer.create_entangled(seller_address, 10**15, 10**14, program, ["2", "3"], secret, deadline)
+
+# Seller
+seller.check_entangled_offer(task_id, 10**15, 10**14, program, ["2", "3"], secret)  # before doing any work
+salt = seller.commit_result(task_id, result, secret)
+seller.assign(task_id)  # waits for the drand round, about 5 minutes
+seller.send_package(task_id, registry_address, program, ["2", "3"], secret)
+# When seller.state(task_id) is 8, both verifiers have committed.
+seller.reveal(task_id, result, secret, salt)
+```
+
+Each step has a time limit (one hour to assign and to commit, 30 minutes to reveal). `timeout` settles a step that ran out.
 
 ## Relay
 

@@ -59,10 +59,12 @@ def digest(data: bytes, task_secret: bytes) -> bytes:
 
 
 class Escrow:
+    ABI = ESCROW_ABI
+
     def __init__(self, w3: Web3, account: str, address: str) -> None:
         self._w3 = w3
         self.account = Web3.to_checksum_address(account)
-        self.contract = w3.eth.contract(address=Web3.to_checksum_address(address), abi=ESCROW_ABI)
+        self.contract = w3.eth.contract(address=Web3.to_checksum_address(address), abi=self.ABI)
 
     def create_task(self, seller: str, amount: int, terms_hash: bytes, deadline: int, token: str = ZERO) -> int:
         """Locks ETH, or an ERC-20 token, for `seller` and returns the task id."""

@@ -74,6 +74,7 @@ export async function generateVerifierKey(): Promise<VerifierKey> {
 export const keyHash = (publicKey: Buffer): Hex => keccak256(toHex(publicKey));
 
 const NONCE_BYTES = 24;
+const SEALED_KEY_BYTES = 48; // a 32 byte message key and its tag
 const exporter = Buffer.from('spuk-message-key');
 
 /** Hybrid ML-KEM-768 and X25519 to agree a key, XChaCha20-Poly1305 for the message. */
@@ -86,9 +87,17 @@ export async function seal(publicKey: Buffer, message: object): Promise<Buffer> 
 
 /** Throws when the message is not for this key or was changed. The sender is not authenticated. */
 export async function open(key: VerifierKey, sealed: Buffer): Promise<unknown> {
-  const ctx = await suite.SetupRecipient(key.privateKey, sealed.subarray(0, ENC_BYTES), { info });
-  const nonce = sealed.subarray(ENC_BYTES, ENC_BYTES + NONCE_BYTES);
-  const plain = xchacha20poly1305(await ctx.Export(exporter, 32), nonce).decrypt(sealed.subarray(ENC_BYTES + NONCE_BYTES));
+  const enc = sealed.subarray(0, ENC_BYTES);
+  let messageKey: Uint8Array;
+  let rest = sealed.subarray(ENC_BYTES);
+  try {
+    // The Python SDK form: HPKE seals a one time key, because `cryptography` has no HPKE export.
+    messageKey = await suite.Open(key.privateKey, enc, rest.subarray(0, SEALED_KEY_BYTES), { info });
+    rest = rest.subarray(SEALED_KEY_BYTES);
+  } catch {
+    messageKey = await (await suite.SetupRecipient(key.privateKey, enc, { info })).Export(exporter, 32);
+  }
+  const plain = xchacha20poly1305(messageKey, rest.subarray(0, NONCE_BYTES)).decrypt(rest.subarray(NONCE_BYTES));
   return JSON.parse(Buffer.from(plain).toString());
 }
 
