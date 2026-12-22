@@ -116,8 +116,7 @@ nav{top:10px;margin:10px 3vw 0;padding:10px 26px;border-radius:999px;background:
 .cell::after,.box::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(240px circle at var(--mx,50%) var(--my,-40%),rgba(89,89,89,.13),rgba(150,150,150,.07) 45%,transparent 70%)}
 .cell:hover::after,.box:hover::after{opacity:1}.cell:hover,.box:hover{transform:translateY(-4px);box-shadow:inset 0 1px 0 #fff,0 30px 54px -26px rgba(69,69,69,.5),0 0 0 1px rgba(89,89,89,.35)}
 .cell h3{font-size:18px}
-.page[data-r="home"]{counter-reset:ft}.feat .tag{counter-increment:ft;padding:3px 14px;border-color:rgba(89,89,89,.3);box-shadow:0 6px 16px -10px rgba(89,89,89,.5)}
-.feat .tag::before{content:"0" counter(ft);margin-right:9px;padding-right:9px;border-right:1px solid rgba(89,89,89,.3);color:var(--mute);font-variant-numeric:tabular-nums}
+.feat .tag{padding:3px 14px;border-color:rgba(89,89,89,.3);box-shadow:0 6px 16px -10px rgba(89,89,89,.5)}
 .sec h2,.solhead h2{font-size:clamp(30px,4vw,58px)}
 .mq{position:relative;overflow:hidden;margin:2vh -4vw 0;padding:20px 0;border-block:1px solid rgba(210,210,210,.8);background:linear-gradient(90deg,rgba(255,255,255,.7),rgba(255,255,255,.25),rgba(255,255,255,.7));backdrop-filter:blur(10px);-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .mqt{display:flex;width:max-content;animation:mq 38s linear infinite}.mqt span{display:flex;align-items:center;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
@@ -493,11 +492,7 @@ body:not(.a.b.c) .page .btn.pri,.page .hero.stage .btn.pri,nav.dark #links a.xl,
 .tcs .tag{left:16px;top:16px;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.14);border-radius:10px}
 /* 3D inside a dark card is rendered as glass on black: screen leaves only the glass. */
 .cell .cv canvas,.crow .cv canvas{mix-blend-mode:screen;filter:grayscale(1) contrast(1.25)}
-/* Numbered tab, cut into the top right corner. */
-.grid{counter-reset:card}.grid>.cell{counter-increment:card}
-.grid>.cell:not(a)::before{content:counter(card,decimal-leading-zero);display:grid;place-items:center;position:absolute;left:auto;right:-1px;top:-1px;width:74px;height:46px;border-radius:0 0 0 22px;z-index:4;
-  background:radial-gradient(closest-side,#262626,#262626) center/48px 28px no-repeat,#eee;color:#fff;font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.1em}
-.grid>.cell.tc:not(a)::before{display:grid}
+.grid>.cell:not(a)::before{display:none}
 .grid>.cell:not(.tc) h3{margin-top:22px}
 a.cell::before,a.cell:hover::before{border-radius:12px;background:#fff;color:#000;box-shadow:none}
 .cell .btn,.cell .btn:hover{background:#fff;border-color:#fff;color:#000}
@@ -549,3 +544,10 @@ a.cell::before,a.cell:hover::before{border-radius:12px;background:#fff;color:#00
 @media(max-width:1000px){#links .wbtn,#links .wbtn:hover{justify-content:center;height:44px;margin:6px 0 0;flex:none}}
 /* phones and touch screens have no pointer for the hand to follow, and it covered the text */
 @media(max-width:1000px),(pointer:coarse){.hand-layer{display:none}}
+
+html{scrollbar-width:thin;scrollbar-color:#b4b4b4 transparent}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#b4b4b4;border-radius:10px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#8a8a8a;background-clip:content-box}
+.nf{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;padding:24px}
+.nf img{width:72px;height:72px}.nf h1{font-size:clamp(28px,4vw,44px);font-weight:600}.nf p{color:var(--mute)}

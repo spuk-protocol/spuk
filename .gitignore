@@ -108,6 +108,7 @@
 !/web/next.config.mjs
 !/web/app/
 !/web/app/layout.js
+!/web/app/not-found.js
 !/web/app/\[\[...slug\]\]/
 !/web/app/\[\[...slug\]\]/page.js
 !/web/app/waves.js
