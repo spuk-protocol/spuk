@@ -41,6 +41,9 @@ contract SpukEntanglementTest {
             registry.add(address(0xF00 + i), bytes32(uint256(i)), "https://example.invalid");
         }
         vm.deal(BUYER, 100 ether);
+        // The tests lock 1 ether and a fee: raise the limit the contract starts with.
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 10 ether);
     }
 
     function commitment(bytes32 digest, address who, uint256 id) internal pure returns (bytes32) {
@@ -240,6 +243,21 @@ contract SpukEntanglementTest {
         }
         try registry.pick(0, BUYER, SELLER, block.timestamp) {
             revert("was allowed");
+        } catch {}
+    }
+
+    // The limit counts the payment and the verifier fee together.
+    function testLimitCountsTheFee() public {
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 1.02 ether);
+        created(); // exactly 1 ether and a fee of 0.02 ether
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 1.02 ether - 1);
+        vm.prank(BUYER);
+        try escrow.createEntangled{value: 1.02 ether}(
+            SELLER, ETH, 1 ether, 0.02 ether, 0, bytes32("program"), bytes32("input"), uint64(block.timestamp + 1 days)
+        ) {
+            revert("over the limit was allowed");
         } catch {}
     }
 

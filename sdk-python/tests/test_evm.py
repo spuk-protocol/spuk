@@ -73,7 +73,7 @@ class EvmInterop(unittest.TestCase):
             "relayUrl": self.relay_url, "inbox": to_node, "outbox": to_python,
             "peerKey": key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode(),
             "account": self.buyer if node_role == "buyer" else self.seller,
-            "seller": self.seller, "escrow": self.escrow_address, "price": str(10**18),
+            "seller": self.seller, "escrow": self.escrow_address, "price": str(5 * 10**16),
         }) + "\n")
         agent.stdin.flush()
         connect = self.evm.respond if node_role == "buyer" else self.evm.initiate
@@ -86,12 +86,12 @@ class EvmInterop(unittest.TestCase):
         escrow = self.evm.Escrow(W3, self.seller, self.escrow_address)
         task = link.receive()
         secret = bytes.fromhex(task["taskSecret"][2:])
-        escrow.check_offer(int(task["id"]), 10**18, self.evm.digest(task["terms"].encode(), secret))
+        escrow.check_offer(int(task["id"]), 5 * 10**16, self.evm.digest(task["terms"].encode(), secret))
         result = str(sum(task["input"]))
         escrow.deliver(int(task["id"]), self.evm.digest(result.encode(), secret))
         link.send({"result": result})
         self.assertEqual(link.receive(), {"paid": True})
-        self.assertEqual(escrow.credit(self.seller), 10**18)
+        self.assertEqual(escrow.credit(self.seller), 5 * 10**16)
         escrow.withdraw()
         self.assertEqual(escrow.credit(self.seller), 0)
         self.assertEqual(agent.wait(timeout=30), 0)
@@ -101,7 +101,7 @@ class EvmInterop(unittest.TestCase):
         escrow = self.evm.Escrow(W3, self.buyer, self.escrow_address)
         secret = secrets.token_bytes(32)
         deadline = W3.eth.get_block("latest")["timestamp"] + 3600
-        task_id = escrow.create_task(self.seller, 10**18, self.evm.digest(b"sum", secret), deadline)
+        task_id = escrow.create_task(self.seller, 5 * 10**16, self.evm.digest(b"sum", secret), deadline)
         link.send({"id": str(task_id), "terms": "sum", "input": [2, 3], "taskSecret": "0x" + secret.hex()})
         result = link.receive()["result"]
         self.assertEqual(result, "5")
@@ -117,6 +117,11 @@ class EvmInterop(unittest.TestCase):
         token = W3.eth.contract(address=token_address, abi=json.loads(
             (ROOT / "contracts" / "out" / "DemoToken.sol" / "DemoToken.json").read_text())["abi"])
         W3.eth.wait_for_transaction_receipt(token.functions.mint(self.buyer, 1000).transact({"from": self.arbiter}))
+        # A token is not accepted until the arbiter sets a limit for it.
+        limit = W3.eth.contract(address=self.escrow_address, abi=[{
+            "type": "function", "name": "setMaxAmount", "stateMutability": "nonpayable", "outputs": [],
+            "inputs": [{"type": "address", "name": "token"}, {"type": "uint256", "name": "max"}]}])
+        W3.eth.wait_for_transaction_receipt(limit.functions.setMaxAmount(token_address, 1000).transact({"from": self.arbiter}))
         buyer, seller, arbiter = (self.evm.Escrow(W3, who, self.escrow_address)
                                   for who in (self.buyer, self.seller, self.arbiter))
         terms = self.evm.digest(b"terms", bytes(32))

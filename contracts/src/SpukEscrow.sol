@@ -44,15 +44,21 @@ contract SpukEscrow {
     mapping(uint256 => Task) public tasks;
     mapping(address token => mapping(address account => uint256)) public credit;
 
+    /// The most that one task may lock, per token. Zero means the token is not accepted yet.
+    /// Only the arbiter, a multisig in deployment, changes it. ETH starts at 0.1.
+    mapping(address token => uint256) public maxAmount;
+
     event Created(uint256 indexed id, address indexed buyer, address indexed seller, address token, uint256 amount, bytes32 termsHash);
     event Delivered(uint256 indexed id, bytes32 resultDigest);
     event Disputed(uint256 indexed id, uint256 bond);
     event Closed(uint256 indexed id, uint256 toBuyer, uint256 toSeller);
     event Withdrawn(address indexed token, address indexed account, uint256 amount);
+    event MaxAmountSet(address indexed token, uint256 max);
 
     error NotAllowed();
     error BadValue();
     error TransferFailed();
+    error OverLimit();
 
     bool private transient locked;
 
@@ -68,6 +74,15 @@ contract SpukEscrow {
         if (arbiter_ == address(0) || bondBps_ > 10_000) revert BadValue();
         arbiter = arbiter_;
         bondBps = bondBps_;
+        maxAmount[address(0)] = 0.1 ether;
+        emit MaxAmountSet(address(0), 0.1 ether);
+    }
+
+    /// Sets the most one task may lock in `token`, the payment plus any verifier fee. Zero stops new tasks in it.
+    function setMaxAmount(address token, uint256 max) external {
+        if (msg.sender != arbiter) revert NotAllowed();
+        maxAmount[token] = max;
+        emit MaxAmountSet(token, max);
     }
 
     /// The buyer locks the payment. `deadline` is the latest time the seller can deliver.
@@ -80,6 +95,7 @@ contract SpukEscrow {
         if (seller == address(0) || seller == msg.sender || amount == 0 || deadline <= block.timestamp) {
             revert BadValue();
         }
+        if (amount > maxAmount[token]) revert OverLimit();
         id = ++taskCount;
         tasks[id] = Task(msg.sender, seller, token, amount, 0, termsHash, bytes32(0), deadline, State.Open);
         emit Created(id, msg.sender, seller, token, amount, termsHash);

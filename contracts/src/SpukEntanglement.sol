@@ -68,6 +68,7 @@ contract SpukEntanglement is SpukEscrow {
         if (seller == address(0) || seller == msg.sender || amount == 0 || deadline <= block.timestamp) {
             revert BadValue();
         }
+        if (amount + fee > maxAmount[token]) revert OverLimit();
         id = ++taskCount;
         tasks[id] = Task(msg.sender, seller, token, amount, 0, termsHash, bytes32(0), deadline, State.Sealed);
         entangled[id].programHash = programHash;

@@ -74,6 +74,11 @@ contract SpukEscrowTest {
     function setUp() public {
         vm.deal(BUYER, 10 ether);
         token.mint(BUYER, 1000);
+        // The tests lock 1 ether and a few token units: raise the limits the contract starts with.
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 10 ether);
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(address(token), 1000);
     }
 
     function create() internal returns (uint256) {
@@ -197,6 +202,67 @@ contract SpukEscrowTest {
         denied(BUYER, abi.encodeCall(escrow.createTask, (SELLER, address(token), 100, 0, later)));
         denied(BUYER, abi.encodeCall(escrow.createTask, (SELLER, address(0xC0DE), 100, 0, later))); // no code
         denied(BUYER, abi.encodeCall(escrow.createTask, (SELLER, ETH, 1 ether, 0, later))); // no value sent
+    }
+
+    // The limit starts at 0.1 ether for ETH and a token is not accepted until the arbiter allows it.
+    function testStartingLimits() public {
+        SpukEscrow fresh = new SpukEscrow(ARBITER, 500);
+        uint64 later = uint64(block.timestamp + 1 days);
+        require(fresh.maxAmount(ETH) == 0.1 ether && fresh.maxAmount(address(token)) == 0);
+        vm.prank(BUYER);
+        fresh.createTask{value: 0.1 ether}(SELLER, ETH, 0.1 ether, 0, later); // exactly the limit
+        vm.prank(BUYER);
+        try fresh.createTask{value: 0.1 ether + 1}(SELLER, ETH, 0.1 ether + 1, 0, later) {
+            revert("over the limit was allowed");
+        } catch {}
+        vm.prank(BUYER);
+        try fresh.createTask(SELLER, address(token), 1, 0, later) {
+            revert("a token without a limit was allowed");
+        } catch {}
+    }
+
+    function testOnlyTheArbiterSetsTheLimit() public {
+        vm.prank(BUYER);
+        try escrow.setMaxAmount(ETH, 100 ether) {
+            revert("was allowed");
+        } catch {}
+        vm.prank(SELLER);
+        try escrow.setMaxAmount(address(token), 1) {
+            revert("was allowed");
+        } catch {}
+        require(escrow.maxAmount(ETH) == 10 ether);
+    }
+
+    function testTheLimitMovesBothWays() public {
+        uint64 later = uint64(block.timestamp + 1 days);
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 0.5 ether);
+        vm.prank(BUYER);
+        try escrow.createTask{value: 1 ether}(SELLER, ETH, 1 ether, 0, later) {
+            revert("over the lowered limit was allowed");
+        } catch {}
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 0); // stops new tasks
+        vm.prank(BUYER);
+        try escrow.createTask{value: 1}(SELLER, ETH, 1, 0, later) {
+            revert("a stopped token was allowed");
+        } catch {}
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 2 ether);
+        vm.prank(BUYER);
+        escrow.createTask{value: 2 ether}(SELLER, ETH, 2 ether, 0, later);
+    }
+
+    // A lowered limit does not touch tasks that are already open.
+    function testLoweringTheLimitKeepsOpenTasks() public {
+        uint256 id = delivered();
+        vm.prank(ARBITER);
+        escrow.setMaxAmount(ETH, 1);
+        vm.prank(BUYER);
+        escrow.release(id);
+        vm.prank(SELLER);
+        escrow.withdraw(ETH);
+        require(SELLER.balance == 1 ether);
     }
 
     function testNoReentryOnWithdraw() public {

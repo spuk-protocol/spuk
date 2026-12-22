@@ -50,7 +50,7 @@ const [buyerAgent, sellerAgent] = agents as [ChildProcess, ChildProcess];
 const hellos = await Promise.all(agents.map((agent) => next<{ publicKey: string }>(agent)));
 const secrets = next<{ secrets: Hex[] }>(buyerAgent);
 const exits = agents.map((agent) => once(agent, 'exit'));
-const price = parseEther('1');
+const price = parseEther('0.05'); // below the 0.1 ether limit the contract starts with
 const shared = { relayUrl, seller: sellerAddress, escrow: address, price: String(price) };
 buyerAgent.send({ ...shared, account: buyerAddress, inbox: toBuyer, outbox: toSeller, peerKey: hellos[1]!.publicKey } satisfies AgentSettings);
 sellerAgent.send({ ...shared, account: sellerAddress, inbox: toSeller, outbox: toBuyer, peerKey: hellos[0]!.publicKey } satisfies AgentSettings);
@@ -81,6 +81,10 @@ const token = await deploy('DemoToken', []);
 const tokenAbi = artifact('DemoToken').abi;
 const mint = await wallet(arbiter).writeContract({ address: token, abi: tokenAbi, functionName: 'mint', args: [buyerAddress, 1000n] });
 await client.waitForTransactionReceipt({ hash: mint });
+// A token is not accepted until the arbiter sets a limit for it.
+await client.waitForTransactionReceipt({
+  hash: await wallet(arbiter).writeContract({ address, abi: artifact('SpukEscrow').abi, functionName: 'setMaxAmount', args: [token, 1000n] }),
+});
 const buyer = new Escrow(client, wallet(buyerAddress), address);
 const seller = new Escrow(client, wallet(sellerAddress), address);
 const referee = new Escrow(client, wallet(arbiter), address);
