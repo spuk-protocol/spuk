@@ -118,31 +118,32 @@ $$("svg[data-icon]").forEach(sv=>{sv.setAttribute("viewBox","0 0 24 24");sv.inne
 /* if the 3D module never loads (offline CDN, old browser) show the static fallback */
 setTimeout(()=>{if(!window.SPUK3D)$$(".cv[data-a]").forEach(c=>c.classList.add("nogl"))},9000);
 
-/* ---------- Scroll animations: replayed each time an element comes into view; off under prefers-reduced-motion ---------- */
+/* ---------- Scroll animations: played once when an element comes into view; off under prefers-reduced-motion ---------- */
 const RV_SEL="h1,h2,.tag,.kick,.sub,.row,p,.cell,.box,.step,.rm,.crow,details,.flow>span,.dash,.app,pre,table,.cv";
 const EASE="cubic-bezier(.22,.8,.24,1)";
 // how an element arrives, chosen by what it is
 function arrive(el){
-  const from=f=>[{opacity:0,...f},{opacity:1,translate:"0 0",scale:"1",filter:"blur(0)",clipPath:"inset(0 0 0 0)"}];
-  if(el.matches("h1,h2"))return[from({translate:"0 46px",filter:"blur(10px)"}),1100];
-  if(el.matches(".step,.rm,.crow"))return[from({translate:"-48px 0"}),800];                      // lists slide in from the side
-  if(el.matches("pre,table,.dash,.app"))return[from({clipPath:"inset(0 0 100% 0)",translate:"0 24px"}),1100];   // panels unroll
-  if(el.matches(".cell,.box,details,.flow>span"))return[from({translate:"0 60px",scale:".94"}),850];
-  if(el.matches(".cv"))return[from({scale:".84",filter:"blur(8px)"}),1300];
-  return[from({translate:"0 26px"}),800];
+  // Only opacity and translate are animated: both run on the compositor and stay smooth on weak phones.
+  const from=f=>[{opacity:0,...f},{opacity:1,translate:"0 0"}];
+  if(el.matches("h1,h2"))return[from({translate:"0 28px"}),800];
+  if(el.matches(".step,.rm,.crow"))return[from({translate:"-28px 0"}),700];                      // lists slide in from the side
+  if(el.matches("pre,table,.dash,.app"))return[from({translate:"0 24px"}),750];
+  if(el.matches(".cell,.box,details,.flow>span"))return[from({translate:"0 32px"}),700];
+  if(el.matches(".cv"))return[from({}),900];
+  return[from({translate:"0 18px"}),650];
 }
 const rvIO=(!reduce&&"IntersectionObserver" in window&&Element.prototype.animate)?new IntersectionObserver(es=>es.forEach(e=>{
   const el=e.target;
-  if(!e.isIntersecting){el._in=false;return}   // left the screen: play again next time
-  if(el._in)return;el._in=true;
+  if(!e.isIntersecting||el._in)return;
+  el._in=true;rvIO.unobserve(el);   // plays once, so scrolling back does not replay it
   const[frames,duration]=arrive(el);
   el.animate(frames,{duration,delay:el._d,easing:EASE,fill:"backwards"});
-}),{threshold:0}):null;
+}),{threshold:0,rootMargin:"0px 0px -6% 0px"}):null;
 function prepReveal(pg){
   if(!rvIO||!pg||pg._rv)return;pg._rv=1;
   const all=[...pg.querySelectorAll(RV_SEL)],set=new Set(all),list=all.filter(el=>{if(el.closest(".ghost"))return false;for(let p=el.parentElement;p&&p!==pg;p=p.parentElement)if(set.has(p))return false;return true}),cnt=new Map();
   list.forEach(el=>{const par=el.parentElement,n=cnt.get(par)||0;cnt.set(par,n+1);
-    el._d=Math.min(n,5)*(el.matches(".cell,.box,.step,.rm,.crow,details,.flow>span")?110:90);   // one after the other
+    el._d=Math.min(n,3)*(el.matches(".cell,.box,.step,.rm,.crow,details,.flow>span")?90:70);   // one after the other
     rvIO.observe(el)})}
 document.addEventListener("pointermove",e=>{const c=e.target.closest&&e.target.closest(".cell,.box");if(c){const b=c.getBoundingClientRect();c.style.setProperty("--mx",e.clientX-b.left+"px");c.style.setProperty("--my",e.clientY-b.top+"px")}});
 setStep(0);route();
