@@ -137,11 +137,14 @@ const navWallet = document.getElementById('navwallet');
 const menu = document.body.appendChild(document.createElement('div'));
 menu.id = 'wmenu';
 menu.hidden = true;
-menu.innerHTML = '<button type="button" data-w="copy">Copy address</button><button type="button" data-w="disconnect">Disconnect</button>';
+menu.innerHTML = '<small id="wnet" style="display:block;padding:6px 12px;opacity:.65"></small><button type="button" data-w="copy">Copy address</button><button type="button" data-w="disconnect">Disconnect</button>';
 const openMenu = (open) => {
   menu.hidden = !open;
   navWallet.setAttribute('aria-expanded', String(open));
   if (!open) return;
+  window.ethereum?.request({ method: 'eth_chainId' }).then((id) => {
+    $('#wnet').textContent = `Network: ${Number(id) === chain?.id ? chain.name : `chain ${Number(id)}`}`;
+  }).catch(() => {});
   const box = navWallet.getBoundingClientRect();
   menu.style.top = `${box.bottom + 8}px`;
   menu.style.right = `${document.documentElement.clientWidth - box.right}px`;
