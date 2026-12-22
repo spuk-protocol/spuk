@@ -77,6 +77,7 @@ Deploy transactions, roles and rules are listed in [contracts/announcement.md](c
 - The arbiter and the registry owner are each a single wallet on this testnet.
 - The team runs the verifier list, and the registry owner can influence which verifiers are picked.
 - Two verifiers that collude can get a wrong result paid.
+- The contracts for mainnet limit what one task may lock (0.1 ETH at the start, and a token needs a limit before it is accepted). Only the arbiter changes the limit. The testnet contracts above were deployed before this change and do not have it.
 - A faulty verifier is removed by the registry owner, by hand, after the arbiter has decided. The contract does not remove it by itself.
 - The two assigned verifiers see the task inputs.
 - The drand library used by `DrandBeacon` is no longer maintained upstream.

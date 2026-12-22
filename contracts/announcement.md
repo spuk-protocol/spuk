@@ -48,6 +48,8 @@ What you have to trust:
 
 ## Rules fixed in the contracts
 
+These contracts have no limit on what one task may lock. The version for mainnet adds one: 0.1 ETH at the start, set by the arbiter, and a token needs a limit before it is accepted.
+
 - Dispute bond: 5% of the amount.
 - Buyer review window: 72 hours.
 - Arbiter window: 7 days.
