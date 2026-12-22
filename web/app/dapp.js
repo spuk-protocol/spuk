@@ -54,7 +54,8 @@ const read = (functionName, args = []) => reader.readContract({ address: deploym
 
 async function send(functionName, args, value) {
   if (!wallet) throw new Error('Connect a wallet first.');
-  if ((await wallet.getChainId()) !== chain.id) throw new Error(`Switch your wallet to ${chain.name} (chain ${chain.id}).`);
+  if ((await wallet.getChainId()) !== chain.id) await switchNetwork().catch(() => {});
+  if ((await wallet.getChainId()) !== chain.id) throw new Error(`Switch your wallet to ${chain.name} (chain ${chain.id}) and try again.`);
   const { request } = await reader.simulateContract({
     account: wallet.account, address: deployment.escrow, abi, functionName, args, value,
   });
@@ -95,10 +96,26 @@ window.ethereum?.on?.('accountsChanged', ([account]) => {
   showAccount().catch(() => {});
 });
 
+// Asks the wallet to move to the SPUK test network, and to add it first if the wallet does not know it.
+async function switchNetwork() {
+  if (!chain || !window.ethereum) return;
+  const chainId = `0x${chain.id.toString(16)}`;
+  try {
+    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
+  } catch (error) {
+    if ((error?.code ?? error?.data?.originalError?.code) !== 4902) throw error;
+    await window.ethereum.request({
+      method: 'wallet_addEthereumChain',
+      params: [{ chainId, chainName: chain.name, nativeCurrency: chain.nativeCurrency, rpcUrls: chain.rpcUrls.default.http }],
+    });
+  }
+}
+
 async function connectInjected() {
   if (!window.ethereum) throw new Error('No wallet extension found in this browser.');
   const [account] = await window.ethereum.request({ method: 'eth_requestAccounts' });
   wallet = useAccount(account);
+  await switchNetwork().catch(() => {}); // declining here is fine: actions ask again
   await showAccount();
 }
 
@@ -135,7 +152,7 @@ navWallet?.addEventListener('click', async () => {
   try {
     await connectInjected();
   } catch (error) {
-    navWallet.textContent = window.ethereum ? 'Not connected' : 'No wallet found';
+    navWallet.textContent = !window.ethereum ? 'No wallet found' : (error?.code === 4001 ? 'Cancelled' : 'Not connected');
     setTimeout(() => { navWallet.textContent = 'Connect Wallet'; }, 2500);
   }
 });
@@ -289,7 +306,16 @@ async function verifierStats() {
 }
 
 function explain(error) {
-  return error instanceof BaseError ? error.shortMessage : error.message || 'That did not work.';
+  const code = error?.code ?? error?.cause?.code;
+  const name = error?.name ?? '';
+  if (code === 4001 || name === 'UserRejectedRequestError' || error?.cause?.name === 'UserRejectedRequestError') {
+    return 'You cancelled the request in your wallet. Nothing was sent.';
+  }
+  if (code === -32002) return 'Your wallet already has a request open. Check the wallet window.';
+  const message = (error instanceof BaseError ? error.shortMessage : error?.message) || '';
+  if (/HTTP request failed|Failed to fetch|fetch failed|timed out/i.test(message)) return 'The network did not answer. Wait a moment and try again.';
+  if (/insufficient funds/i.test(message)) return 'This wallet does not have enough test ETH for the amount and the network fee.';
+  return message || 'That did not work.';
 }
 
 document.addEventListener('submit', (event) => { if (event.target.closest('#anew,#aact')) event.preventDefault(); });
