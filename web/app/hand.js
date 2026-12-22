@@ -5,7 +5,7 @@ const D = Math.min(window.devicePixelRatio || 1, 1.5);
 // Fingers: base x, y, radius, then tip x, y, radius (thumb to little).
 const FINGERS = [
   [-36,66,30, -116,4,15],
-  [-36,-4,18, -56,-84,11.5],
+  [-36,-4,18, -62,-118,11.5],
   [-6,-14,19, -10,-142,12],
   [24,-8,18, 40,-128,11.5],
   [46,14,15, 84,-84,10],
@@ -20,6 +20,8 @@ const FIST = new Path2D(`M -53 -8 C -55 12 -58 24 -66 38 C -77 55 -76 78 -62 89 
   C -31 129 -29 143 -30 162 C -33 212 -41 280 -45 370 L 53 370 C 49 280 41 214 38 166 C 37 144 43 128 53 114
   C 68 94 73 68 67 46 C 70 34 64 24 55 23 C 56 9 46 2 35 7 C 34 -8 20 -13 10 -5 C 6 -16 -11 -15 -18 -2 L -36 -10 Z`);
 const TIP = [FINGERS[1][3], FINGERS[1][4]];
+const CUT = 0.74;   // a pointing index is shorter than an open one
+const ST = [FINGERS[1][0] + (TIP[0] - FINGERS[1][0]) * CUT, FINGERS[1][1] + (TIP[1] - FINGERS[1][1]) * CUT];
 const S = 1.08, W = 340, H = 460, OX = 110, OY = 90;   // the index fingertip sits at OX,OY in the canvas
 
 // a rounded, tapered piece between two circles
@@ -41,7 +43,7 @@ function draw(ctx, pose, jit, arm = true, soft = 0) {
   const point = pose === 'point';
   const blur = (px) => { ctx.filter = 'blur(' + (1 + px + 3 * soft) * D + 'px)'; };
   ctx.save();
-  if (point) { ctx.translate(...TIP); ctx.rotate(-0.3); ctx.translate(-TIP[0], -TIP[1]); }   // the wrist leans away
+  if (point) { ctx.translate(TIP[0] - ST[0], TIP[1] - ST[1]); ctx.translate(...ST); ctx.rotate(-0.3); ctx.translate(-ST[0], -ST[1]); }   // the wrist leans away
   ctx.fillStyle = '#fff';   // blended with "difference": the inverse of the page, so near black
   // crisp down to the wrist; further down the arm only loses opacity, its edge stays sharp
   const fade = ctx.createLinearGradient(0, arm ? 140 : 100, 0, arm ? 240 : 135);
@@ -51,7 +53,7 @@ function draw(ctx, pose, jit, arm = true, soft = 0) {
   FINGERS.forEach(([x1, y1, r1, x2, y2, r2], i) => {
     const j = jit ? jit[i] : 0;
     if (point && i === 1) {   // the index gets sharper towards its tip
-      const at = (t) => [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, r1 + (r2 - r1) * t];
+      const at = (t) => [x1 + (x2 - x1) * CUT * t, y1 + (y2 - y1) * CUT * t, r1 + (r2 - r1) * t];
       [[0, 0.4, 5], [0.35, 0.7, 2.5], [0.65, 0.95, 0]].forEach(([from, to, px]) => { blur(px); bone(ctx, ...at(from), ...at(to)); });
       return;
     }
