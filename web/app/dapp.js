@@ -96,6 +96,14 @@ window.ethereum?.on?.('accountsChanged', ([account]) => {
   showAccount().catch(() => {});
 });
 
+// Moving the wallet to another network after connecting disconnects it here.
+window.ethereum?.on?.('chainChanged', (chainId) => {
+  if (!wallet || Number(chainId) === chain?.id) return;
+  wallet = undefined;
+  say(`Disconnected: the wallet moved to another network. Switch it to ${chain?.name} and connect again.`);
+  showAccount().catch(() => {});
+});
+
 // Asks the wallet to move to the SPUK test network, and to add it first if the wallet does not know it.
 async function switchNetwork() {
   if (!chain || !window.ethereum) return;
@@ -111,11 +119,16 @@ async function switchNetwork() {
   }
 }
 
+class WrongNetwork extends Error {}
+
 async function connectInjected() {
   if (!window.ethereum) throw new Error('No wallet extension found in this browser.');
   const [account] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+  await switchNetwork().catch(() => {});
+  // A wallet set to another network (Solana, Ethereum main network, ...) is not accepted.
+  const current = Number(await window.ethereum.request({ method: 'eth_chainId' }));
+  if (chain && current !== chain.id) throw new WrongNetwork(`Wrong network. Switch your wallet to ${chain?.name ?? 'the SPUK test network'} and connect again.`);
   wallet = useAccount(account);
-  await switchNetwork().catch(() => {}); // declining here is fine: actions ask again
   await showAccount();
 }
 
@@ -152,7 +165,7 @@ navWallet?.addEventListener('click', async () => {
   try {
     await connectInjected();
   } catch (error) {
-    navWallet.textContent = !window.ethereum ? 'No wallet found' : (error?.code === 4001 ? 'Cancelled' : 'Not connected');
+    navWallet.textContent = !window.ethereum ? 'No wallet found' : (error?.code === 4001 ? 'Cancelled' : error instanceof WrongNetwork ? 'Wrong network' : 'Not connected');
     setTimeout(() => { navWallet.textContent = 'Connect Wallet'; }, 2500);
   }
 });
@@ -338,8 +351,8 @@ document.addEventListener('click', async (event) => {
 
 await load();
 if (deployment) {
-  $('#anet').textContent = `${chain.name.toUpperCase()}, NOT AUDITED`;
-  $('#xnet').textContent = `${chain.name.toUpperCase()}, NOT AUDITED`;
+  $('#anet').textContent = `${chain.name.toUpperCase()}, TEST FUNDS ONLY`;
+  $('#xnet').textContent = `${chain.name.toUpperCase()}, TEST FUNDS ONLY`;
   $('#xaddr').textContent = `Contract ${deployment.escrow} on chain ${chain.id}.`;
   $('#alocal').hidden = !(LOCAL && chain.id === 31337);
 } else {

@@ -469,7 +469,7 @@ body:not(.a.b.c) .cv:not(.cta .cv,.cell .cv,.crow .cv){background:transparent}
 .hand{z-index:1;transition:opacity .35s;will-change:transform}
 .hand-dot{display:none}
 .hand-prints{position:absolute;left:0;top:0;opacity:.9;transition:opacity 1.2s}
-@media(pointer:fine){body.has-hand,body.has-hand a,body.has-hand button,body.has-hand .cv canvas{cursor:none}}
+@media(pointer:fine) and (min-width:1001px){body.has-hand,body.has-hand a,body.has-hand button,body.has-hand .cv canvas{cursor:none}}
 /* 3D tiles are rendered on white: multiply drops the white square. */
 .cv:not(.cell .cv,.crow .cv) canvas{mix-blend-mode:multiply}
 .cell .cv,.crow .cv{background:#fff}
