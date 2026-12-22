@@ -244,7 +244,7 @@ const statsAbi = parseAbi([
 async function verifierStats() {
   if (!deployment?.entanglement) return void ($('#vsum').textContent = 'No contract is deployed for this site yet.');
   // Many small reads, sent to the node in batches.
-  const node = createPublicClient({ chain, transport: http(deployment.rpc, { batch: true }) });
+  const node = createPublicClient({ chain, transport: http(deployment.rpc, { batch: { batchSize: 40, wait: 30 }, retryCount: 6, retryDelay: 600 }) });
   const escrow = { address: deployment.entanglement, abi: statsAbi };
   const registry = await node.readContract({ ...escrow, functionName: 'registry' });
   const rows = new Map();
@@ -254,14 +254,17 @@ async function verifierStats() {
     const removed = await node.readContract({ address: registry, abi: statsAbi, functionName: 'removedAt', args: [address] });
     rows.set(address, { active: !removed, picked: 0, revealed: 0, agreed: 0, missed: 0 });
   }
-  // shortcut: reads the last 500 tasks on every visit. An indexer replaces this when there are more.
+  // shortcut: reads the last 200 tasks on every visit, a few at a time because the public node rejects bursts. An indexer replaces this when there are more.
   const count = await read('taskCount');
   const ids = [];
-  for (let id = count; id > 0n && ids.length < 500; id--) ids.push(id);
-  const tasks = await Promise.all(ids.map((id) => Promise.all([
-    node.readContract({ address: deployment.entanglement, abi, functionName: 'tasks', args: [id] }),
-    node.readContract({ ...escrow, functionName: 'getEntangled', args: [id] }),
-  ])));
+  for (let id = count; id > 0n && ids.length < 200; id--) ids.push(id);
+  const tasks = [];
+  for (let i = 0; i < ids.length; i += 20) {
+    tasks.push(...await Promise.all(ids.slice(i, i + 20).map((id) => Promise.all([
+      node.readContract({ address: deployment.entanglement, abi, functionName: 'tasks', args: [id] }),
+      node.readContract({ ...escrow, functionName: 'getEntangled', args: [id] }),
+    ]))));
+  }
   const empty = /^0x0+$/;
   let assigned = 0, closed = 0, escalated = 0;
   for (const [task, extra] of tasks) {
