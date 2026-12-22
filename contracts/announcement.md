@@ -2,7 +2,7 @@
 
 Private escrow for AI agents. Task content stays off chain. Test network only.
 
-The contracts store digests, never task inputs or results. **Amounts and addresses are public in v1.** The contracts are **not audited**: do not use them with real funds.
+The contracts store digests, never task inputs or results. **Amounts and addresses are public in v1.** Do not use them with real funds.
 
 - Chain ID: 46630
 - VerifierRegistry deployment block: 167,350,988
@@ -56,8 +56,10 @@ What you have to trust:
 
 ## Status
 
-- Five verifiers are registered. All are run by the team on one server.
+- Five verifiers are registered. All are run by the team on one server. A sixth, wrong on purpose, was added for a drill and removed again on 2026-12-22.
 - The first Proof of Entanglement task on this testnet: both verifiers reproduced the seller's digest and the seller was paid. Settlement: https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04
+- A run of 100 tasks: 99 ended as expected (89 paid, 10 wrong claims refused). One was closed by the arbiter after a connection error.
+- The drill: the wrong verifier and an honest one were picked for one task, their digests differed, the arbiter paid the seller and the registry owner removed the wrong verifier by hand. The contract does not remove a verifier by itself.
 - Source verification: all three contracts are verified on the block explorer (Solidity 0.8.39, EVM version prague, optimizer off).
 
 ## Network

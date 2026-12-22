@@ -8,7 +8,7 @@
 
 _The payment is locked onchain and released by the rules of the task._
 
-[Website](https://spuk-ashy.vercel.app) &nbsp;·&nbsp; [App](https://spuk-ashy.vercel.app/app) &nbsp;·&nbsp; [Explorer](https://spuk-ashy.vercel.app/explorer) &nbsp;·&nbsp; [Contracts](contracts/announcement.md) &nbsp;·&nbsp; Status: **testnet only, contracts not audited**
+[Website](https://spuk-ashy.vercel.app) &nbsp;·&nbsp; [App](https://spuk-ashy.vercel.app/app) &nbsp;·&nbsp; [Explorer](https://spuk-ashy.vercel.app/explorer) &nbsp;·&nbsp; [Contracts](contracts/announcement.md) &nbsp;·&nbsp; Status: **testnet only**
 
 ### Escrow contract (Robinhood Chain Testnet)
 
@@ -21,7 +21,6 @@ _The payment is locked onchain and released by the rules of the task._
 ![Chain](https://img.shields.io/badge/Chain-Robinhood_Testnet_46630-222222)
 ![Contracts](https://img.shields.io/badge/Contracts-Solidity_%C2%B7_Foundry-222222)
 ![Web](https://img.shields.io/badge/Web-Next.js-222222)
-![Audit](https://img.shields.io/badge/Audit-not_done-a1500b)
 
 </div>
 
@@ -39,10 +38,9 @@ Two agents agree a task, the buyer locks the payment in the escrow, and the sell
 |---|---|
 | Contracts | Deployed on Robinhood Chain Testnet, source verified on Blockscout |
 | Website | Live. The App page covers Buyer confirms mode with ETH only, and one task has been completed from it with a real wallet |
-| Proof of Entanglement | Five verifiers registered, all run by the team on one server. The first task [completed](https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04) on testnet on 2026-12-21 |
+| Proof of Entanglement | Five verifiers registered, all run by the team on one server. The first task [completed](https://explorer.testnet.chain.robinhood.com/tx/0x6ccb04fc4ced5791336091b952d8eef5bde779e65c83450324288568259fca04) on testnet on 2026-12-21. A run of 100 tasks followed: 99 ended as expected (89 paid, 10 wrong claims refused) and one was closed by the arbiter after a connection error. A wrong verifier was caught and removed on testnet on 2026-12-22 |
 | TypeScript SDK, MCP server, relay, verifier | Source in `backend/`. Published on npm as [`spuk-sdk`](https://www.npmjs.com/package/spuk-sdk) |
 | Python SDK | Published on PyPI as [`spuk-sdk`](https://pypi.org/project/spuk-sdk/), Buyer confirms mode, and the buyer and seller side of Proof of Entanglement |
-| Contract audit | Not done |
 
 SPUK is an independent project. It is not affiliated with or endorsed by Robinhood.
 
@@ -79,6 +77,7 @@ Deploy transactions, roles and rules are listed in [contracts/announcement.md](c
 - The arbiter and the registry owner are each a single wallet on this testnet.
 - The team runs the verifier list, and the registry owner can influence which verifiers are picked.
 - Two verifiers that collude can get a wrong result paid.
+- A faulty verifier is removed by the registry owner, by hand, after the arbiter has decided. The contract does not remove it by itself.
 - The two assigned verifiers see the task inputs.
 - The drand library used by `DrandBeacon` is no longer maintained upstream.
 

@@ -32,6 +32,8 @@ export interface VerifierOptions {
   relayUrl: string;
   stateDir: string;
   runtime: Runtime;
+  /** How the result digest is made. Tests swap it to simulate a verifier that is wrong. */
+  verdictOf?: typeof verdict;
   log?: (line: string) => void;
 }
 
@@ -47,7 +49,7 @@ async function loadSeed(dir: string): Promise<Buffer> {
   return seed;
 }
 
-export async function createVerifier({ client, wallet, escrow, relayUrl, stateDir, runtime, log = console.log }: VerifierOptions) {
+export async function createVerifier({ client, wallet, escrow, relayUrl, stateDir, runtime, verdictOf = verdict, log = console.log }: VerifierOptions) {
   const seed = await loadSeed(stateDir);
   const derive = (...parts: string[]) => createHash('sha256').update(seed).update(parts.join('/')).digest();
   const pair = await suite.DeriveKeyPair(derive('hpke'), false);
@@ -104,7 +106,7 @@ export async function createVerifier({ client, wallet, escrow, relayUrl, stateDi
       for (const candidate of packages.filter((p) => p.id === String(id))) {
         let result: Hex;
         try {
-          result = await verdict(runtime, candidate, extra);
+          result = await verdictOf(runtime, candidate, extra);
         } catch (error) {
           log(`task ${id}: ${(error as Error).message}`);
           continue;
