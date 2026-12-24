@@ -32,7 +32,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
 } catch (e) {
-  console.warn('WebGL tidak tersedia, memakai fallback CSS.', e);
+  console.warn('WebGL is not available, using the CSS fallback.', e);
   hero.classList.add('nogl');
   document.querySelectorAll('.slot').forEach(s => s.classList.add('cv', 'nogl'));
   document.getElementById('loader')?.classList.add('done');

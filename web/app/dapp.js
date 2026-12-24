@@ -25,9 +25,9 @@ const abi = parseAbi([
   'error OverLimit()',
 ]);
 const STATES = ['None', 'Open', 'Delivered', 'Disputed', 'Closed', 'Sealed', 'Committed', 'Assigned', 'Revealing', 'Escalated'];
-// Only these chains are accepted. 4663 is Robinhood Chain mainnet (real funds); the contracts have had no independent audit.
-const CHAINS = { 31337: 'Local chain', 46630: 'Robinhood testnet', 4663: 'Robinhood Chain' };
-const EXPLORERS = { 4663: 'https://robinhoodchain.blockscout.com', 46630: 'https://explorer.testnet.chain.robinhood.com' };
+// Only these chains are accepted. 4663 is Robinhood Chain mainnet (real funds).
+const CHAINS = { 31337: 'Local chain', 4663: 'Robinhood Chain' };
+const EXPLORERS = { 4663: 'https://robinhoodchain.blockscout.com' };
 const netLabel = (c) => (c.id === 4663 ? `${c.name.toUpperCase()}, MAINNET, REAL FUNDS` : `${c.name.toUpperCase()}, TEST FUNDS ONLY`);
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 

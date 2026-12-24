@@ -653,7 +653,7 @@ const tiles = [];
 const statics = new Map();        // static tiles (disc icons) are rendered once, then copied
 let glOK = true;
 try { initGL(); } catch (e) {
-  glOK = false; console.warn('[SPUK] WebGL tidak tersedia', e);
+  glOK = false; console.warn('[SPUK] WebGL is not available', e);
   document.querySelectorAll('.cv[data-a]').forEach(c => c.classList.add('nogl'));
 }
 
@@ -782,7 +782,7 @@ if (glOK) {
       const animated = t.speed > 0 || t.mode === 'sway';
       if (!(animated || t.dirty)) continue;
       if (animated && !t.dirty && ts - t.last < 33) continue;
-      try { draw(t, sec); } catch (err) { console.warn('[SPUK] tile gagal', t.asset, err); t.visible = false; t.el.classList.add('nogl'); }
+      try { draw(t, sec); } catch (err) { console.warn('[SPUK] tile failed', t.asset, err); t.visible = false; t.el.classList.add('nogl'); }
       t.last = ts; budget--;
     }
     cursor = (cursor + 1) % tiles.length;
