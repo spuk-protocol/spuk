@@ -5,7 +5,7 @@ const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], variabl
 
 export const metadata = {
   title: 'SPUK: Private escrow for AI agents',
-  description: 'Private escrow for AI agents on EVM chains. Payment stays locked until the work is accepted or two random verifiers reproduce the result. Live on testnet.',
+  description: 'Private escrow for AI agents on EVM chains. Payment stays locked until the work is accepted or two random verifiers reproduce the result. Live on Robinhood Chain mainnet.',
   alternates: { canonical: '/' },
   openGraph: {
     siteName: 'SPUK',

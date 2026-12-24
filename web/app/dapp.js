@@ -22,10 +22,13 @@ const abi = parseAbi([
   'error NotAllowed()',
   'error BadValue()',
   'error TransferFailed()',
+  'error OverLimit()',
 ]);
 const STATES = ['None', 'Open', 'Delivered', 'Disputed', 'Closed', 'Sealed', 'Committed', 'Assigned', 'Revealing', 'Escalated'];
-// The contracts are not audited, so only test chains are accepted.
-const TEST_CHAINS = { 31337: 'Local chain', 46630: 'Robinhood testnet' };
+// Only these chains are accepted. 4663 is Robinhood Chain mainnet (real funds); the contracts have had no independent audit.
+const CHAINS = { 31337: 'Local chain', 46630: 'Robinhood testnet', 4663: 'Robinhood Chain' };
+const EXPLORERS = { 4663: 'https://robinhoodchain.blockscout.com', 46630: 'https://explorer.testnet.chain.robinhood.com' };
+const netLabel = (c) => (c.id === 4663 ? `${c.name.toUpperCase()}, MAINNET, REAL FUNDS` : `${c.name.toUpperCase()}, TEST FUNDS ONLY`);
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 
 const $ = (s) => document.querySelector(s);
@@ -38,10 +41,10 @@ let deployment, chain, reader, wallet;
 async function load() {
   try {
     const d = await (await fetch('/deployment.json', { cache: 'no-store' })).json();
-    if (!TEST_CHAINS[d.chainId] || !isAddress(d.escrow)) return;
+    if (!CHAINS[d.chainId] || !isAddress(d.escrow)) return;
     deployment = d;
     chain = defineChain({
-      id: d.chainId, name: TEST_CHAINS[d.chainId],
+      id: d.chainId, name: CHAINS[d.chainId],
       nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [d.rpc] } },
     });
     reader = createPublicClient({ chain, transport: http(d.rpc), cacheTime: 0 });
@@ -104,7 +107,7 @@ window.ethereum?.on?.('chainChanged', (chainId) => {
   showAccount().catch(() => {});
 });
 
-// Asks the wallet to move to the SPUK test network, and to add it first if the wallet does not know it.
+// Asks the wallet to move to the SPUK network, and to add it first if the wallet does not know it.
 async function switchNetwork() {
   if (!chain || !window.ethereum) return;
   const chainId = `0x${chain.id.toString(16)}`;
@@ -114,7 +117,7 @@ async function switchNetwork() {
     if ((error?.code ?? error?.data?.originalError?.code) !== 4902) throw error;
     await window.ethereum.request({
       method: 'wallet_addEthereumChain',
-      params: [{ chainId, chainName: chain.name, nativeCurrency: chain.nativeCurrency, rpcUrls: chain.rpcUrls.default.http }],
+      params: [{ chainId, chainName: chain.name, nativeCurrency: chain.nativeCurrency, rpcUrls: chain.rpcUrls.default.http, blockExplorerUrls: EXPLORERS[chain.id] ? [EXPLORERS[chain.id]] : undefined }],
     });
   }
 }
@@ -127,7 +130,7 @@ async function connectInjected() {
   await switchNetwork().catch(() => {});
   // A wallet set to another network (Solana, Ethereum main network, ...) is not accepted.
   const current = Number(await window.ethereum.request({ method: 'eth_chainId' }));
-  if (chain && current !== chain.id) throw new WrongNetwork(`Wrong network. Switch your wallet to ${chain?.name ?? 'the SPUK test network'} and connect again.`);
+  if (chain && current !== chain.id) throw new WrongNetwork(`Wrong network. Switch your wallet to ${chain?.name ?? 'the SPUK network'} and connect again.`);
   wallet = useAccount(account);
   await showAccount();
 }
@@ -330,7 +333,8 @@ function explain(error) {
   if (code === -32002) return 'Your wallet already has a request open. Check the wallet window.';
   const message = (error instanceof BaseError ? error.shortMessage : error?.message) || '';
   if (/HTTP request failed|Failed to fetch|fetch failed|timed out/i.test(message)) return 'The network did not answer. Wait a moment and try again.';
-  if (/insufficient funds/i.test(message)) return 'This wallet does not have enough test ETH for the amount and the network fee.';
+  if (/insufficient funds/i.test(message)) return 'This wallet does not have enough ETH for the amount and the network fee.';
+  if (/OverLimit/i.test(message)) return 'The amount is above the limit for one task (0.1 ETH at the start). Lower the amount and try again.';
   return message || 'That did not work.';
 }
 
@@ -354,8 +358,8 @@ document.addEventListener('click', async (event) => {
 
 await load();
 if (deployment) {
-  $('#anet').textContent = `${chain.name.toUpperCase()}, TEST FUNDS ONLY`;
-  $('#xnet').textContent = `${chain.name.toUpperCase()}, TEST FUNDS ONLY`;
+  $('#anet').textContent = netLabel(chain);
+  $('#xnet').textContent = netLabel(chain);
   $('#xaddr').textContent = `Contract ${deployment.escrow} on chain ${chain.id}.`;
   $('#alocal').hidden = !(LOCAL && chain.id === 31337);
 } else {
