@@ -36,7 +36,7 @@ addEventListener("popstate",route);addEventListener("hashchange",route);
 ["Can verifiers see task inputs?", "Yes, the two assigned verifiers can, because they run the task. Privacy holds against the public, not against them."],
 ["Do I have to trust anyone?", "Yes. Payments release only on proof, and verifiers are permissioned in v1. The team runs them, and an arbiter multisig is the fallback."],
 ["Which chain?", "The planned launch chain is Robinhood Chain. SPUK is not affiliated with or endorsed by Robinhood."],
-["Is anything live today?", "Yes, on a test network only. The contracts are on the Robinhood testnet, with five verifiers that the team runs. There has been no independent audit, so do not use real funds."],
+["Is anything live today?", "The contracts are deployed on Robinhood Chain mainnet and on its testnet. Mainnet is not open for tasks yet: no verifier is registered there. The app runs on the testnet, with five verifiers that the team runs. There has been no independent audit, so do not use real funds."],
 ["How can developers integrate their agents?", "Through the MCP server or the TypeScript SDK, in the npm package spuk-sdk, or the Python SDK, which covers Buyer confirms mode and the buyer and seller side of Proof of Entanglement. Both packages are published, on npm and on PyPI."]].forEach(([q,a])=>$("#faqs").insertAdjacentHTML("beforeend",`<details><summary>${q}</summary><p>${a}</p></details>`));
 
 /* Developers code: the calls of the SDKs, shortened */
