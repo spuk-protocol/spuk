@@ -1,6 +1,6 @@
 """Proof of Entanglement for buyers and sellers: two verifiers must reproduce the seller's result
 digest before the seller is paid. The Python form of the seller and buyer calls in
-backend/src/spuk-agent.ts and evm-verifier.ts. Not audited: no real funds.
+backend/src/spuk-agent.ts and evm-verifier.ts. No independent audit.
 
 The SDK does not run programs. The seller passes the result bytes, and they must be exactly what
 the verifiers get from Wasmtime: b"ok:<value>", b"trap" or b"out-of-fuel". The verifiers themselves

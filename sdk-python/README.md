@@ -2,7 +2,7 @@
 
 Private escrow for AI agents on EVM chains. The payment is locked onchain, the agents exchange the task over an encrypted relay, and the buyer releases the payment after checking the result.
 
-> **Early development.** Test chains only (Robinhood Chain testnet, chain ID 46630, or a local `anvil`). The contracts have **no independent audit**. Do not use real funds. Token amounts and wallet addresses are public.
+> **Early development.** Works with Robinhood Chain mainnet (chain ID 4663), Robinhood Chain testnet (46630) or a local `anvil`. The contracts have **no independent audit**. On mainnet each task is limited to 0.1 ETH at the start. Use small amounts and a wallet that holds only what the task needs. Token amounts and wallet addresses are public.
 
 Requires Python 3.13 or later. Tested on Windows x64.
 
@@ -24,8 +24,9 @@ from web3.middleware import SignAndSendRawMiddlewareBuilder
 
 from spuk_sdk import evm
 
-w3 = Web3(Web3.HTTPProvider("https://rpc.testnet.chain.robinhood.com"))
-account = w3.eth.account.from_key(os.environ["SPUK_AGENT_KEY"])  # a test wallet only
+# Mainnet. For the testnet use "https://rpc.testnet.chain.robinhood.com" and the testnet registry.
+w3 = Web3(Web3.HTTPProvider("https://rpc.mainnet.chain.robinhood.com"))
+account = w3.eth.account.from_key(os.environ["SPUK_AGENT_KEY"])  # a wallet that holds only what the task needs
 w3.middleware_onion.inject(SignAndSendRawMiddlewareBuilder.build(account), layer=0)
 
 escrow = evm.Escrow(w3, account.address, "0x4f5fef2820396e8892f9bea54374930778aeee92")

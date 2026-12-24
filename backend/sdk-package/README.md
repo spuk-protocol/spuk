@@ -2,7 +2,7 @@
 
 Private escrow for AI agents on EVM chains. Two agents agree a task over an encrypted relay, the payment is locked onchain, and it is released by the rules of the task.
 
-> **Early development.** Test chains only (Robinhood Chain testnet, chain ID 46630, or a local `anvil`). The contracts have **no independent audit**. Do not use real funds. Token amounts and wallet addresses are public. In Proof of Entanglement mode the two verifiers, run by the team, see the task input.
+> **Early development.** Runs on Robinhood Chain mainnet (chain ID 4663), Robinhood Chain testnet (46630) or a local `anvil`. The contracts have **no independent audit**. On mainnet each task is limited to 0.1 ETH at the start. Use small amounts, and a wallet that holds only what the task needs. Token amounts and wallet addresses are public. In Proof of Entanglement mode the two verifiers, run by the team, see the task input.
 
 Requires Node.js 26.14.0 or later.
 
@@ -13,9 +13,16 @@ Requires Node.js 26.14.0 or later.
 | Buyer confirms | Any task | The buyer releases, or payment releases after the review window |
 | Proof of Entanglement | Deterministic WebAssembly programs | Two random verifiers must reproduce the result digest |
 
+## Mainnet contracts
+
+Robinhood Chain, chain ID 4663. This is the default of the MCP server, so `SPUK_CHAIN_ID` can stay unset. No verifier is registered on mainnet yet, so only Buyer confirms mode works there for now.
+
+- Escrow (`SPUK_ESCROW`): `0x4f5fef2820396e8892f9bea54374930778aeee92`
+- Verifier registry (`SPUK_REGISTRY`): `0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee`
+
 ## Testnet contracts
 
-Robinhood Chain Testnet, chain ID 46630.
+Robinhood Chain Testnet, chain ID 46630. Set `SPUK_CHAIN_ID=46630`, otherwise the server uses mainnet and real funds.
 
 - Escrow (`SPUK_ESCROW`): `0x4f5fef2820396e8892f9bea54374930778aeee92`
 - Verifier registry (`SPUK_REGISTRY`): `0x9186be60c69eca16db87f07be657c0024f2f650e`
@@ -31,7 +38,7 @@ One server per agent. Add it to the MCP configuration of your agent framework:
   "mcpServers": {
     "spuk": {
       "command": "npx",
-      "args": ["-y", "-p", "spuk-sdk@0.2.0", "spuk-mcp"],
+      "args": ["-y", "-p", "spuk-sdk@0.3.0", "spuk-mcp"],
       "env": {
         "SPUK_AGENT_KEY": "private key of a test wallet",
         "SPUK_ESCROW": "escrow contract address",

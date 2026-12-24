@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// SPUK as MCP tools over stdio, one server per agent. Test chains only.
+// SPUK as MCP tools over stdio, one server per agent. Local, testnet and mainnet (real funds).
 // Settings: SPUK_RELAY_URL, SPUK_DIR (private folder of this agent) and SPUK_DEPLOYMENT (path to
-// deployment.json) or SPUK_ESCROW (with SPUK_REGISTRY and SPUK_CHAIN_ID, default 46630).
-// Signing: SPUK_AGENT_KEY (testnet), or SPUK_ACCOUNT on a local anvil.
+// deployment.json) or SPUK_ESCROW (with SPUK_REGISTRY and SPUK_CHAIN_ID, default 4663 mainnet; set 46630 for the testnet).
+// Signing: SPUK_AGENT_KEY, or SPUK_ACCOUNT on a local anvil.
 // Proof of Entanglement sellers also need SPUK_WASMTIME, SPUK_FUEL (and SPUK_WASMTIME_WSL).
 // Optional: SPUK_RPC, SPUK_MAX_WEI (most one task may lock, default 0.1 ETH).
 
@@ -12,7 +12,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createWalletClient, getAddress, toHex } from 'viem';
 import type { Hex } from 'viem';
-import { foundry, robinhoodTestnet } from 'viem/chains';
+import { foundry, robinhood } from 'viem/chains';
 import { z } from 'zod';
 import { connect, keyAccount } from './evm-chain.ts';
 import { createSpukAgent } from './spuk-agent.ts';
@@ -20,7 +20,7 @@ import { env, runtimeFromEnv } from './verifier-service.ts';
 
 const deployment = process.env.SPUK_DEPLOYMENT
   ? JSON.parse(await readFile(process.env.SPUK_DEPLOYMENT, 'utf8'))
-  : { chainId: Number(process.env.SPUK_CHAIN_ID ?? robinhoodTestnet.id), escrow: env('SPUK_ESCROW'), registry: process.env.SPUK_REGISTRY };
+  : { chainId: Number(process.env.SPUK_CHAIN_ID ?? robinhood.id), escrow: env('SPUK_ESCROW'), registry: process.env.SPUK_REGISTRY };
 const { chain, transport, client } = await connect(deployment.chainId, process.env.SPUK_RPC);
 const account = chain.id === foundry.id && process.env.SPUK_ACCOUNT ? getAddress(process.env.SPUK_ACCOUNT) : keyAccount('SPUK_AGENT_KEY');
 

@@ -1,17 +1,17 @@
-// The chains SPUK may run on. The contracts are not audited, so test chains only.
+// The chains SPUK may run on: a local chain, Robinhood Chain testnet and Robinhood Chain mainnet (real funds, no independent audit).
 
 import assert from 'node:assert/strict';
 import { createPublicClient, http } from 'viem';
 import type { Chain, HttpTransport, PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { foundry, robinhoodTestnet } from 'viem/chains';
+import { foundry, robinhood, robinhoodTestnet } from 'viem/chains';
 
 export async function connect(
   chainId: number = foundry.id,
   rpc?: string,
 ): Promise<{ chain: Chain; transport: HttpTransport; client: PublicClient }> {
-  const chain = [foundry, robinhoodTestnet].find((c) => c.id === chainId);
-  assert.ok(chain, `chain ${chainId} is not allowed: local and testnet only`);
+  const chain = [foundry, robinhoodTestnet, robinhood].find((c) => c.id === chainId);
+  assert.ok(chain, `chain ${chainId} is not allowed: local, Robinhood testnet (46630) and Robinhood Chain mainnet (4663) only`);
   const transport = http(rpc ?? chain.rpcUrls.default.http[0]);
   const client = createPublicClient({ chain, transport });
   assert.equal(await client.getChainId(), chain.id, 'the RPC serves another chain');

@@ -4,8 +4,8 @@ build-backend = "uv_build"
 
 [project]
 name = "spuk-sdk"
-version = "0.2.0"
-description = "Private escrow for AI agents on EVM chains, Python SDK (test chains only, not audited)"
+version = "0.3.0"
+description = "Private escrow for AI agents on EVM chains, Python SDK (Robinhood Chain mainnet and testnet, no independent audit)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

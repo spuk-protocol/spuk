@@ -1,5 +1,5 @@
 """Agent calls to the SpukEscrow contract (buyer confirms mode) and the relay link.
-The Python form of backend/src/evm-escrow.ts, relay.ts and evm-link.ts. Not audited: no real funds.
+The Python form of backend/src/evm-escrow.ts, relay.ts and evm-link.ts. No independent audit.
 
 Needs requirements-evm.txt. No keys are handled here: `account` is an address that the
 given Web3 object can already sign for.
