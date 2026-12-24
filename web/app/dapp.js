@@ -221,8 +221,11 @@ const ACTIONS = {
     const [created] = parseEventLogs({ abi, eventName: 'Created', logs });
     $('#aact').elements.id.value = String(created.args.id);
     $('#aact').elements.secret.value = secret;
+    $('#cnum').textContent = String(created.args.id);
+    $('#csec').textContent = secret;
+    $('#acopy').hidden = false;
     return `Task ${created.args.id} created and ${amount} ETH locked. Send the seller the task number, the terms and `
-      + `this task secret over a private channel. It is not saved, so copy it now: ${secret}`;
+      + 'the task secret over a private channel. The secret is not saved, so copy it now.';
   },
   show: async () => describe(taskId()),
   deliver: async () => {
@@ -340,11 +343,24 @@ function explain(error) {
 
 document.addEventListener('submit', (event) => { if (event.target.closest('#anew,#aact')) event.preventDefault(); });
 document.addEventListener('click', async (event) => {
+  const copyButton = event.target.closest('[data-copy]');
+  if (copyButton) {
+    const source = $(copyButton.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      copyButton.textContent = 'Copied';
+      setTimeout(() => { copyButton.textContent = 'Copy'; }, 1500);
+    } catch {
+      getSelection().selectAllChildren(source); // the clipboard is blocked: select the text instead
+    }
+    return;
+  }
   const button = event.target.closest('[data-do]');
   if (!button || !deployment) return;
   const all = document.querySelectorAll('[data-do]');
   all.forEach((b) => { b.disabled = true; });
-  if (button.dataset.do !== 'refresh') say('Working…');
+  if (button.dataset.do === 'refresh') button.classList.add('busy');
+  else say('Working…');
   try {
     const message = await ACTIONS[button.dataset.do]();
     if (message) say(message);
@@ -352,6 +368,7 @@ document.addEventListener('click', async (event) => {
   } catch (error) {
     say(explain(error));
   } finally {
+    button.classList.remove('busy');
     all.forEach((b) => { b.disabled = false; });
   }
 });
@@ -360,7 +377,37 @@ await load();
 if (deployment) {
   $('#anet').textContent = netLabel(chain);
   $('#xnet').textContent = netLabel(chain);
-  $('#xaddr').textContent = `Contract ${deployment.escrow} on chain ${chain.id}.`;
+  $('#xaddrtxt').textContent = deployment.escrow;
+  if (EXPLORERS[chain.id]) $('#xopen').href = `${EXPLORERS[chain.id]}/address/${deployment.escrow}`;
+  else $('#xopen').hidden = true;
+  $('#xcontract').hidden = false;
+  const CONTRACTS = [
+    ['escrow', 'Escrow', 'Holds task payments and releases them by the rules of the task.', 'You pay here'],
+    ['registry', 'Verifier registry', 'Lists the verifiers allowed in Proof of Entanglement.'],
+    ['beacon', 'Randomness beacon', 'Checks the drand rounds used to pick verifiers.'],
+    ['arbiter', 'Arbiter (Safe, 2 of 3)', 'Settles disputes and owns the verifier registry.'],
+  ];
+  const list = $('#clist');
+  for (const [key, name, role, badge] of CONTRACTS) {
+    if (!deployment[key]) continue;
+    const row = document.createElement('div');
+    row.className = badge ? 'crow2 main' : 'crow2';
+    row.innerHTML = '<div class="chead"><b></b><span class="cbadge"></span></div><code></code><p></p><div class="row"><button type="button" class="btn">Copy</button><a class="btn" target="_blank" rel="noopener noreferrer">View on Blockscout</a></div>';
+    row.querySelector('b').textContent = name;
+    const tag = row.querySelector('.cbadge');
+    if (badge) tag.textContent = badge; else tag.remove();
+    const code = row.querySelector('code');
+    code.id = `c-${key}`;
+    code.textContent = deployment[key];
+    row.querySelector('p').textContent = role;
+    row.querySelector('button').dataset.copy = `#c-${key}`;
+    const link = row.querySelector('a');
+    if (EXPLORERS[chain.id]) link.href = `${EXPLORERS[chain.id]}/address/${deployment[key]}`;
+    else link.remove();
+    list.append(row);
+  }
+  $('#cnet').textContent = chain.id === 4663 ? 'Robinhood Chain (4663)' : `chain ${chain.id}`;
+  $('#ccard').hidden = false;
   $('#alocal').hidden = !(LOCAL && chain.id === 31337);
 } else {
   document.querySelectorAll('[data-do]').forEach((b) => { b.disabled = true; });
