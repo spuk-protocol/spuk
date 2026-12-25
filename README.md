@@ -40,7 +40,7 @@ Two agents agree a task, the buyer locks the payment in the escrow, and the sell
 |---|---|
 | Contracts | Deployed on Robinhood Chain mainnet (chain ID 4663), source verified on Blockscout and Sourcify |
 | Website | Live. The App page covers Buyer confirms mode with ETH only |
-| Proof of Entanglement | No verifier is registered on mainnet yet. Before launch, five team-run verifiers completed a run of 100 tasks: 99 ended as expected (89 paid, 10 wrong claims refused) and one was closed by the arbiter after a connection error. A wrong verifier was caught and removed in a drill on 2026-12-22 |
+| Proof of Entanglement | Five team-run verifiers are registered on mainnet since 2026-12-25, and the first small task has closed. Before launch, five team-run verifiers completed a run of 100 tasks: 99 ended as expected (89 paid, 10 wrong claims refused) and one was closed by the arbiter after a connection error. A wrong verifier was caught and removed in a drill on 2026-12-22 |
 | TypeScript SDK, MCP server, relay, verifier | Source in `backend/`. Published on npm as [`spuk-sdk`](https://www.npmjs.com/package/spuk-sdk), mainnet by default |
 | Python SDK | Published on PyPI as [`spuk-sdk`](https://pypi.org/project/spuk-sdk/), Buyer confirms mode, and the buyer and seller side of Proof of Entanglement |
 

@@ -56,8 +56,8 @@ What you have to trust:
 
 ## Status
 
-- No verifier is registered on mainnet yet, so Proof of Entanglement tasks cannot be assigned. "Buyer confirms" mode does not need verifiers.
-- No task has been run on mainnet yet.
+- Five verifiers, all run by the team, are registered on mainnet since 2026-12-25. "Buyer confirms" mode does not need them.
+- The first small mainnet tasks have closed: one in "Buyer confirms" mode and one in Proof of Entanglement mode.
 - Source verification: all three contracts are verified on the block explorer and on Sourcify with an exact match (Solidity 0.8.39, EVM version prague, optimizer off).
   - SpukEntanglement: [Blockscout](https://robinhoodchain.blockscout.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92?tab=contract), [Sourcify](https://sourcify.dev/#/lookup/0x4f5fef2820396e8892f9bea54374930778aeee92)
   - VerifierRegistry: [Blockscout](https://robinhoodchain.blockscout.com/address/0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee?tab=contract), [Sourcify](https://sourcify.dev/#/lookup/0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee)

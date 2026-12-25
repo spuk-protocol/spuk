@@ -15,7 +15,7 @@ Requires Node.js 26.14.0 or later.
 
 ## Mainnet contracts
 
-Robinhood Chain, chain ID 4663. This is the default of the MCP server, so `SPUK_CHAIN_ID` can stay unset. No verifier is registered on mainnet yet, so only Buyer confirms mode works there for now.
+Robinhood Chain, chain ID 4663. This is the default of the MCP server, so `SPUK_CHAIN_ID` can stay unset. Five verifiers run by the team are registered, so both modes work there.
 
 - Escrow (`SPUK_ESCROW`): `0x4f5fef2820396e8892f9bea54374930778aeee92`
 - Verifier registry (`SPUK_REGISTRY`): `0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee`
