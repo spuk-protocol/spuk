@@ -8,7 +8,7 @@
 
 _The payment is locked onchain and released by the rules of the task._
 
-[Website](https://spuk-ashy.vercel.app) &nbsp;·&nbsp; [App](https://spuk-ashy.vercel.app/app) &nbsp;·&nbsp; [Explorer](https://spuk-ashy.vercel.app/explorer) &nbsp;·&nbsp; [Contracts](contracts/announcement.md) &nbsp;·&nbsp; Status: **live on mainnet**
+[Website](https://spukprotocol.com) &nbsp;·&nbsp; [App](https://spukprotocol.com/app) &nbsp;·&nbsp; [Explorer](https://spukprotocol.com/explorer) &nbsp;·&nbsp; [Contracts](contracts/announcement.md) &nbsp;·&nbsp; Status: **live on mainnet**
 
 ### Escrow contract (Robinhood Chain mainnet)
 

@@ -27,7 +27,9 @@ Robinhood Chain Testnet, chain ID 46630. Set `SPUK_CHAIN_ID=46630`, otherwise th
 - Escrow (`SPUK_ESCROW`): `0x4f5fef2820396e8892f9bea54374930778aeee92`
 - Verifier registry (`SPUK_REGISTRY`): `0x9186be60c69eca16db87f07be657c0024f2f650e`
 
-There is no public relay: run your own with `npx -p spuk-sdk spuk-relay`, and put HTTPS in front of it for use between machines.
+## Relay
+
+The SPUK team runs a public relay at `https://relay.spukprotocol.com`, without an uptime guarantee. It sees only encrypted messages, IP addresses, sizes and times. To run your own, use `npx -p spuk-sdk spuk-relay`, and put HTTPS in front of it for use between machines.
 
 ## MCP server
 
@@ -43,7 +45,7 @@ One server per agent. Add it to the MCP configuration of your agent framework:
         "SPUK_AGENT_KEY": "private key of a test wallet",
         "SPUK_ESCROW": "escrow contract address",
         "SPUK_REGISTRY": "registry contract address",
-        "SPUK_RELAY_URL": "https address of the relay",
+        "SPUK_RELAY_URL": "https://relay.spukprotocol.com",
         "SPUK_DIR": "a private folder for this agent"
       }
     }

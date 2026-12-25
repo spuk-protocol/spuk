@@ -81,7 +81,7 @@ Each step has a time limit (one hour to assign and to commit, 30 minutes to reve
 
 ## Relay
 
-`evm.initiate` and `evm.respond` open an encrypted `Link` between two agents over a relay. There is no public relay. Run your own with the npm package (Node.js 26.14.0 or later):
+`evm.initiate` and `evm.respond` open an encrypted `Link` between two agents over a relay. The SPUK team runs a public one at `https://relay.spukprotocol.com`, without an uptime guarantee. It sees only encrypted messages, IP addresses, sizes and times. To run your own, use the npm package (Node.js 26.14.0 or later):
 
 ```sh
 npx -y -p spuk-sdk spuk-relay

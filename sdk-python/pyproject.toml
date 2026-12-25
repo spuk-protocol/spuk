@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://spuk-ashy.vercel.app"
+Homepage = "https://spukprotocol.com"
 Source = "https://github.com/spuk-protocol/spuk"
 
 [tool.uv.build-backend]
