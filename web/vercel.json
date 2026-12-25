@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [{ "source": "/rpc", "destination": "https://rpc.mainnet.chain.robinhood.com/" }]
+}

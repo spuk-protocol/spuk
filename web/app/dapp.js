@@ -36,7 +36,24 @@ const short = (v) => `${v.slice(0, 6)}…${v.slice(-4)}`;
 const digest = (text, secret) => keccak256(concatHex([stringToHex(text), secret]));
 const say = (text) => { $('#aout').textContent = text; };
 
-let deployment, chain, reader, wallet;
+let deployment, chain, reader, wallet, rpc;
+
+// Some mobile operators block the address of the public node. The site can also read the chain through
+// its own address (/rpc, see vercel.json). The first of the two to answer is used for this visit;
+// the direct one gets a head start, because the node limits requests per caller.
+async function pickRpc(d) {
+  if (d.chainId !== 4663) return d.rpc;
+  const ask = async (url, delay) => {
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    const response = await fetch(url, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+      body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}',
+    });
+    if (Number((await response.json()).result) !== d.chainId) throw new Error('wrong chain');
+    return url;
+  };
+  return Promise.any([ask(d.rpc, 0), ask(new URL('/rpc', location.origin).href, 1000)]).catch(() => d.rpc);
+}
 
 async function load() {
   try {
@@ -47,7 +64,8 @@ async function load() {
       id: d.chainId, name: CHAINS[d.chainId],
       nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [d.rpc] } },
     });
-    reader = createPublicClient({ chain, transport: http(d.rpc), cacheTime: 0 });
+    rpc = await pickRpc(d);
+    reader = createPublicClient({ chain, transport: http(rpc, { batch: true }), cacheTime: 0 });
   } catch {
     // no deployment file: the pages stay read only and say why
   }
@@ -257,6 +275,7 @@ const ACTIONS = {
 async function explore() {
   const out = $('#xbody');
   if (!deployment) return;
+  if (!out.innerHTML) out.innerHTML = '<p>Loading…</p>';
   const count = await read('taskCount');
   const ids = [];
   for (let id = count; id > 0n && ids.length < 50; id--) ids.push(id);
@@ -283,16 +302,22 @@ const statsAbi = parseAbi([
 async function verifierStats() {
   if (!deployment?.entanglement) return void ($('#vsum').textContent = 'No contract is deployed for this site yet.');
   // Many small reads, sent to the node in batches.
-  const node = createPublicClient({ chain, transport: http(deployment.rpc, { batch: { batchSize: 40, wait: 30 }, retryCount: 6, retryDelay: 600 }) });
+  const node = createPublicClient({ chain, transport: http(rpc, { batch: { batchSize: 40, wait: 30 }, retryCount: 6, retryDelay: 600 }) });
   const escrow = { address: deployment.entanglement, abi: statsAbi };
   const registry = await node.readContract({ ...escrow, functionName: 'registry' });
   const rows = new Map();
-  for (let i = 0n; ; i++) {
-    const address = await node.readContract({ address: registry, abi: statsAbi, functionName: 'verifiers', args: [i] }).catch(() => undefined);
-    if (!address) break;
-    const removed = await node.readContract({ address: registry, abi: statsAbi, functionName: 'removedAt', args: [address] });
-    rows.set(address, { active: !removed, picked: 0, revealed: 0, agreed: 0, missed: 0 });
+  // The list has no length getter: read ten at a time until an entry is missing.
+  const list = [];
+  for (let more = true; more;) {
+    const found = await Promise.all(Array.from({ length: 10 }, (_, i) => node.readContract({
+      address: registry, abi: statsAbi, functionName: 'verifiers', args: [BigInt(list.length + i)],
+    }).catch(() => undefined)));
+    const end = found.indexOf(undefined);
+    list.push(...(end < 0 ? found : found.slice(0, end)));
+    more = end < 0;
   }
+  const removed = await Promise.all(list.map((address) => node.readContract({ address: registry, abi: statsAbi, functionName: 'removedAt', args: [address] })));
+  list.forEach((address, i) => rows.set(address, { active: !removed[i], picked: 0, revealed: 0, agreed: 0, missed: 0 }));
   // shortcut: reads the last 200 tasks on every visit, a few at a time because the public node rejects bursts. An indexer replaces this when there are more.
   const count = await read('taskCount');
   const ids = [];

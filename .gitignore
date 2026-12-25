@@ -106,6 +106,7 @@
 !/web/package.json
 !/web/package-lock.json
 !/web/next.config.mjs
+!/web/vercel.json
 !/web/app/
 !/web/app/layout.js
 !/web/app/not-found.js
