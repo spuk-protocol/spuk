@@ -591,3 +591,20 @@ html{scrollbar-width:thin;scrollbar-color:#b4b4b4 transparent}
 
 /* Docs on phones: the three column tool table becomes a list, so nothing is cut off. */
 @media(max-width:640px){#d-mcp tr:has(th:nth-child(3)){display:none}#d-mcp tr:has(td:nth-child(3)){display:block;padding:12px 8px;border-bottom:1px solid var(--line)}#d-mcp tr:has(td:nth-child(3)) td{display:block;padding:2px 0;border:0}#d-mcp tr:has(td:nth-child(3)) td:nth-child(2)::before{content:"Arguments: ";color:var(--mute)}}
+
+/* Roadmap: a card with the facts of each phase fills the right side. The current phase is dark. */
+.rm{grid-template-columns:200px minmax(0,1fr) minmax(0,1.05fr);gap:20px 40px;padding:34px 0}
+.rm ul{margin-left:0;padding-left:20px}.rm .cv{width:168px;border:1px solid var(--line)}
+.pf{padding:22px 26px 24px;border:1px solid #d3d3d3;border-radius:20px;background:rgba(255,255,255,.8);color:#141414;min-width:0}
+.pf small{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#555}
+.pf dl{margin:10px 0 0}.pf dl div{display:flex;justify-content:space-between;align-items:baseline;gap:18px;padding:10px 0;border-top:1px solid #e2e2e2}.pf dl div:first-child{border-top:0}
+.pf dt{font-size:14px;color:#444}.pf dd{margin:0;font-size:15px;font-weight:600;text-align:right}
+.pf.num dd{font-size:28px;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pf .row{margin:14px 0 0;gap:8px}.pf .btn{padding:8px 18px;text-decoration:none}
+.pf p{margin:12px 0 0;font-size:15px;color:#444}
+.pf.plan{border-style:dashed;border-color:#a8a8a8;background:none}
+.rm.now .tag{background:#141414;border-color:#141414;color:#fff}
+.rm.now .pf{background:#141414;border-color:#141414;color:#fff}.rm.now .pf small,.rm.now .pf dt{color:#b4b4b4}.rm.now .pf dl div{border-color:#333}
+.rm.now .pf .btn,.rm.now .pf .btn:hover{background:#fff;border-color:#fff;color:#000}
+@media(max-width:1100px){.rm{grid-template-columns:180px minmax(0,1fr)}.rm .pf{grid-column:2}.rm>div:first-child{grid-row:span 2}}
+@media(max-width:860px){.rm{grid-template-columns:minmax(0,1fr);gap:16px}.rm .pf{grid-column:1}.rm>div:first-child{grid-row:auto}}
