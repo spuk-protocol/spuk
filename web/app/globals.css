@@ -609,3 +609,19 @@ html{scrollbar-width:thin;scrollbar-color:#b4b4b4 transparent}
 .rm.now .pf .btn,.rm.now .pf .btn:hover{background:#fff;border-color:#fff;color:#000}
 @media(max-width:1100px){.rm{grid-template-columns:180px minmax(0,1fr)}.rm .pf{grid-column:2}.rm>div:first-child{grid-row:span 2}}
 @media(max-width:860px){.rm{grid-template-columns:minmax(0,1fr);gap:16px}.rm .pf{grid-column:1}.rm>div:first-child{grid-row:auto}}
+/* Token contract address (SPUK_CA), always complete: on small screens the letters shrink to fit one line.
+   Same turning ring as the main button. The first and last characters are darker, for comparing. */
+.ca{--fs:min(16px,calc((92vw - 116px)/25.4));position:relative;display:flex;align-items:center;width:fit-content;padding:7px;border-radius:99px;background:linear-gradient(#fff,#f3f3f3);color:#000}
+.ca::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--ring),#111,#6a6a6a 40deg,#fff 55deg,#6a6a6a 75deg,#111 130deg,#7f7f7f 200deg,#e6e6e6 225deg,#4e4e4e 260deg,#111);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:ring 4s linear infinite}
+.hero .ca{margin-top:28px;box-shadow:0 22px 48px -20px rgba(0,0,0,.5),0 4px 14px -6px rgba(0,0,0,.18),inset 0 1px 0 #fff}.ca+.row{margin-top:24px}
+.ca a,footer .ca a{display:flex;align-items:center;gap:14px;min-height:44px;margin:0;padding:0 14px 0 17px;color:inherit}
+.ca b,footer .ca b{padding-right:14px;border-right:1px solid #cfcfcf;color:#000;font-size:15px;font-weight:600;line-height:22px;letter-spacing:.04em}
+.ca code{font-size:var(--fs);font-weight:700;white-space:nowrap}.ca code span{color:#5c5c5c;font-weight:400}
+.ca svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ca a svg{color:#5c5c5c;transition:transform .2s}.ca a:hover svg{color:#000;transform:translate(2px,-2px)}.ca a:hover code span,footer .ca a:hover{color:#000}
+.ca button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#000;color:#fff;cursor:pointer;transition:background .2s}
+.ca button:hover{background:#3a3a3a}.ca .i-ok,.ca .ok .i-copy{display:none}.ca .ok .i-ok{display:block}
+footer .ca{--fs:min(13px,calc((92vw - 116px)/25.4));margin-top:14px;padding:5px}footer .ca a{min-height:40px}footer .ca button{width:40px;height:40px}
+@media(max-width:1300px){footer:has(.ca){grid-template-columns:repeat(3,1fr)}footer>div:has(.ca){grid-column:1/-1}}
+@media(max-width:600px){.ca,footer .ca{padding:5px}.ca a,footer .ca a{gap:8px;padding:0 6px 0 11px}.ca b,footer .ca b{padding-right:8px;font-size:13px}.ca a svg{display:none}.ca button,footer .ca button{width:40px;height:40px}}
+@media(prefers-reduced-motion:reduce){.ca::before{animation:none}}

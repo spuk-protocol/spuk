@@ -445,6 +445,19 @@ function explain(error) {
 
 document.addEventListener('submit', (event) => { if (event.target.closest('#anew,#aact')) event.preventDefault(); });
 document.addEventListener('click', async (event) => {
+  const caButton = event.target.closest('[data-ca]');
+  if (caButton) {
+    const label = 'Copy the contract address';
+    try {
+      await navigator.clipboard.writeText(caButton.dataset.ca);
+      caButton.classList.add('ok');
+      caButton.setAttribute('aria-label', 'Copied');
+      setTimeout(() => { caButton.classList.remove('ok'); caButton.setAttribute('aria-label', label); }, 1500);
+    } catch {
+      getSelection().selectAllChildren(caButton.parentElement.querySelector('code')); // the clipboard is blocked
+    }
+    return;
+  }
   const copyButton = event.target.closest('[data-copy]');
   if (copyButton) {
     const source = $(copyButton.dataset.copy);
