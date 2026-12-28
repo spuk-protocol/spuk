@@ -216,11 +216,27 @@ const openMenu = (open) => {
   if (!open) return;
   provider?.request({ method: 'eth_chainId' }).then((id) => {
     $('#wnet').textContent = `Network: ${Number(id) === chain?.id ? chain.name : `chain ${Number(id)}`}`;
+    if (!menu.hidden) placeMenu(); // the network line changes the menu height
   }).catch(() => {});
-  const box = navWallet.getBoundingClientRect();
-  menu.style.top = `${box.bottom + 8}px`;
-  menu.style.right = `${document.documentElement.clientWidth - box.right}px`;
+  placeMenu();
 };
+// Keeps the menu fully on screen: below the button if it fits, else above it, else clamped.
+function placeMenu() {
+  const box = navWallet.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth;
+  const vh = innerHeight;
+  const gap = 8;
+  menu.style.maxHeight = `${vh - 2 * gap}px`;
+  const h = menu.offsetHeight;
+  const below = box.bottom + gap;
+  let top = below + h <= vh - gap ? below : box.top - gap - h;
+  top = Math.min(Math.max(top, gap), Math.max(gap, vh - gap - h));
+  menu.style.top = `${top}px`;
+  const right = Math.min(Math.max(vw - box.right, gap), Math.max(gap, vw - menu.offsetWidth - gap));
+  menu.style.right = `${right}px`;
+}
+addEventListener('resize', () => { if (!menu.hidden) placeMenu(); });
+addEventListener('scroll', () => { if (!menu.hidden) placeMenu(); }, true);
 document.addEventListener('click', (event) => {
   if (!menu.hidden && !menu.contains(event.target) && !navWallet.contains(event.target)) openMenu(false);
 });
