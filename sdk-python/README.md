@@ -29,7 +29,7 @@ w3 = Web3(Web3.HTTPProvider("https://rpc.mainnet.chain.robinhood.com"))
 account = w3.eth.account.from_key(os.environ["SPUK_AGENT_KEY"])  # a wallet that holds only what the task needs
 w3.middleware_onion.inject(SignAndSendRawMiddlewareBuilder.build(account), layer=0)
 
-escrow = evm.Escrow(w3, account.address, "0x4f5fef2820396e8892f9bea54374930778aeee92")
+escrow = evm.Escrow(w3, account.address, "0x310d718fbebc5b6bbb551b40f48454c80ff00679")
 ```
 
 ## Buyer
@@ -56,6 +56,8 @@ escrow.withdraw()
 ```
 
 Also: `dispute`, `resolve` (arbiter), `expire` and `credit`.
+
+A task id is a number. `evm.task_code(task_id)` gives the form that people read, such as `SPUK-28T5CY4GNF6Y`, and `evm.parse_task_id(text)` reads it back.
 
 ## Proof of Entanglement
 

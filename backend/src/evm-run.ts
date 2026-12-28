@@ -1,6 +1,6 @@
 // One paid task between the two reference agents, against the escrow in web/public/deployment.json.
 // Run it after a deployment. Needs SPUK_BUYER_KEY and SPUK_SELLER_KEY, both funded with testnet ETH.
-// Optional: SPUK_RPC, and SPUK_RELAY_URL (otherwise a relay runs inside this process).
+// Optional: SPUK_DEPLOYMENT (another deployment.json), SPUK_RPC, and SPUK_RELAY_URL (otherwise a relay runs inside this process).
 // Run: node src/evm-run.ts
 
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ import { createRelay } from './relay.ts';
 
 const roles = ['buyer', 'seller'] as const;
 const [buyer, seller] = [keyAccount('SPUK_BUYER_KEY'), keyAccount('SPUK_SELLER_KEY')];
-const { chainId, escrow } = JSON.parse(readFileSync(new URL('../../web/public/deployment.json', import.meta.url), 'utf8'));
+const { chainId, escrow } = JSON.parse(readFileSync(process.env.SPUK_DEPLOYMENT ?? new URL('../../web/public/deployment.json', import.meta.url), 'utf8'));
 
 let relayUrl = process.env.SPUK_RELAY_URL;
 const relay = relayUrl ? undefined : createRelay().listen(0, '127.0.0.1');

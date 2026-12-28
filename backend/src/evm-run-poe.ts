@@ -1,7 +1,7 @@
 // Runs Proof of Entanglement tasks against the deployed escrow. The team plays buyer and seller,
 // so it knows every right answer: a random one in ten is checked as a canary. Verifiers must be running (verifier-service.ts) on the same relay.
 // Needs SPUK_BUYER_KEY, SPUK_SELLER_KEY, SPUK_RELAY_URL, SPUK_WASMTIME (and SPUK_WASMTIME_WSL),
-// SPUK_FUEL and web/public/deployment.json. Optional: SPUK_OWNER_KEY (removes wrong verifiers),
+// SPUK_FUEL and web/public/deployment.json (or its path in SPUK_DEPLOYMENT). Optional: SPUK_OWNER_KEY (removes wrong verifiers),
 // SPUK_RPC, SPUK_DIR. Run: node src/evm-run-poe.ts [tasks]
 // shortcut: one task at a time, about 6 minutes each. Run them in parallel (with several seller
 // wallets) before a 1,000 task testnet run. The sample program is always the same, so a verifier
@@ -25,7 +25,7 @@ const program: Hex = '0x0061736d0100000001070160027f7f017f030201000707010372756e
 const removeAbi = parseAbi(['function remove(address verifier)']);
 
 const tasks = checkPositiveInteger(Number(process.argv[2] ?? 1), 'tasks');
-const deployment = JSON.parse(await readFile(new URL('../../web/public/deployment.json', import.meta.url), 'utf8'));
+const deployment = JSON.parse(await readFile(process.env.SPUK_DEPLOYMENT ?? new URL('../../web/public/deployment.json', import.meta.url), 'utf8'));
 assert.ok(deployment.entanglement, 'Proof of Entanglement is not deployed (set SPUK_REGISTRY_OWNER when deploying)');
 const { chain, transport, client } = await connect(deployment.chainId, process.env.SPUK_RPC);
 const wallet = (name: string) => createWalletClient({ account: keyAccount(name), chain, transport });

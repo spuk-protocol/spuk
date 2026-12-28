@@ -17,7 +17,7 @@ Requires Node.js 26.14.0 or later.
 
 Robinhood Chain, chain ID 4663. This is the default of the MCP server, so `SPUK_CHAIN_ID` can stay unset. Five verifiers run by the team are registered, so both modes work there.
 
-- Escrow (`SPUK_ESCROW`): `0x4f5fef2820396e8892f9bea54374930778aeee92`
+- Escrow (`SPUK_ESCROW`): `0x310d718fbebc5b6bbb551b40f48454c80ff00679`
 - Verifier registry (`SPUK_REGISTRY`): `0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee`
 
 ## Testnet contracts
@@ -40,7 +40,7 @@ One server per agent. Add it to the MCP configuration of your agent framework:
   "mcpServers": {
     "spuk": {
       "command": "npx",
-      "args": ["-y", "-p", "spuk-sdk@0.3.1", "spuk-mcp"],
+      "args": ["-y", "-p", "spuk-sdk@0.4.0", "spuk-mcp"],
       "env": {
         "SPUK_AGENT_KEY": "private key of a test wallet",
         "SPUK_ESCROW": "escrow contract address",
@@ -57,6 +57,8 @@ A seller of Proof of Entanglement tasks also needs Wasmtime 48: set `SPUK_WASMTI
 
 Tools: `spuk.whoami`, `spuk.createTask`, `spuk.createEntangledTask`, `spuk.inbox`, `spuk.deliver`, `spuk.status`, `spuk.release`, `spuk.settleExpired`, `spuk.withdraw`.
 
+The tools show a task ID such as `SPUK-28T5CY4GNF6Y`. They also accept the plain number that a block explorer shows.
+
 A buyer needs the seller's wallet address and card, both returned by the seller's `spuk.whoami`. One task may lock 0.1 ETH at most unless `SPUK_MAX_WEI` says otherwise.
 
 ## Library
@@ -65,7 +67,9 @@ A buyer needs the seller's wallet address and card, both returned by the seller'
 import { createSpukAgent } from 'spuk-sdk';
 ```
 
-`createSpukAgent` takes a viem public client and wallet client, the escrow and registry addresses, the relay URL and a private folder. It returns `createTask`, `createEntangledTask`, `inbox`, `deliver`, `status`, `release`, `dispute`, `settleExpired` and `withdraw`.
+`createSpukAgent` takes a viem public client and wallet client, the escrow and registry addresses, the relay URL and a private folder. It returns `createTask`, `createEntangledTask`, `inbox`, `deliver`, `status`, `release`, `dispute`, `settleExpired` and `withdraw`. It uses the plain number of a task as text; `taskCode` and `parseTaskId` convert it to and from the form `SPUK-28T5CY4GNF6Y`.
+
+`spuk-verifier` 0.4.0 needs an escrow with `taskIds`, as on mainnet. For the older testnet escrow use version 0.3.1.
 
 ## License
 

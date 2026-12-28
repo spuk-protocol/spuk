@@ -44,7 +44,7 @@ const limit = (wei: bigint) => {
   if (wei > maxWei) throw new Error('the amount is above the limit of this server');
 };
 
-const server = new McpServer({ name: 'spuk', version: '0.2.0' });
+const server = new McpServer({ name: 'spuk', version: '0.4.0' });
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const integer = z.string().regex(/^[1-9][0-9]{0,30}$/);
 const taskId = z.string().max(40).describe('Task ID, like SPUK-28T5CY4GNF6Y');

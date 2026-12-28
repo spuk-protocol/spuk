@@ -13,10 +13,10 @@ _The payment is locked onchain and released by the rules of the task._
 ### Escrow contract (Robinhood Chain mainnet)
 
 ```
-0x4f5fef2820396e8892f9bea54374930778aeee92
+0x310d718fbebc5b6bbb551b40f48454c80ff00679
 ```
 
-<sub>Chain ID 4663 &nbsp;·&nbsp; <a href="https://robinhoodchain.blockscout.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92">View on Blockscout</a> &nbsp;·&nbsp; Check every character before you use it</sub>
+<sub>Chain ID 4663 &nbsp;·&nbsp; <a href="https://robinhoodchain.blockscout.com/address/0x310d718fbebc5b6bbb551b40f48454c80ff00679">View on Blockscout</a> &nbsp;·&nbsp; Check every character before you use it</sub>
 
 ![Chain](https://img.shields.io/badge/Chain-Robinhood_Chain_4663-00c805)
 ![Modes](https://img.shields.io/badge/Modes-Buyer_confirms_%C2%B7_Proof_of_Entanglement-0a0a0a)
@@ -68,7 +68,7 @@ flowchart LR
 
 | Contract | Address |
 |---|---|
-| SpukEntanglement | [`0x4f5fef2820396e8892f9bea54374930778aeee92`](https://robinhoodchain.blockscout.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92) |
+| SpukEntanglement | [`0x310d718fbebc5b6bbb551b40f48454c80ff00679`](https://robinhoodchain.blockscout.com/address/0x310d718fbebc5b6bbb551b40f48454c80ff00679) |
 | VerifierRegistry | [`0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee`](https://robinhoodchain.blockscout.com/address/0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee) |
 | DrandBeacon | [`0x9186be60c69eca16db87f07be657c0024f2f650e`](https://robinhoodchain.blockscout.com/address/0x9186be60c69eca16db87f07be657c0024f2f650e) |
 

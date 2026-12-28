@@ -8,7 +8,7 @@ SPUK is an independent project. It is not affiliated with or endorsed by Robinho
 
 # Mainnet
 
-Deployed on 2026-12-24. Each task is capped at 0.1 ETH at the start. Use small amounts.
+Deployed on 2026-12-24. The escrow was replaced on 2026-12-28 (UTC). Each task is capped at 0.1 ETH at the start. Use small amounts.
 
 - Chain ID: 4663
 
@@ -16,7 +16,7 @@ Deployed on 2026-12-24. Each task is capped at 0.1 ETH at the start. Use small a
 
 **SpukEntanglement**: the escrow. It serves two modes. In "buyer confirms" mode the buyer releases the payment or opens a dispute. In "Proof of Entanglement" mode two verifiers, picked from an allowlist by drand randomness, must reproduce the seller's result digest before the seller is paid.
 
-- Contract: https://robinhoodchain.blockscout.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92
+- Contract: https://robinhoodchain.blockscout.com/address/0x310d718fbebc5b6bbb551b40f48454c80ff00679
 
 **VerifierRegistry**: the allowlist of verifiers. It stores a hash of each verifier's public key and an endpoint.
 
@@ -25,6 +25,13 @@ Deployed on 2026-12-24. Each task is capped at 0.1 ETH at the start. Use small a
 **DrandBeacon**: checks drand quicknet signatures on chain, so whoever submits a signature cannot choose the random value.
 
 - Contract: https://robinhoodchain.blockscout.com/address/0x9186be60c69eca16db87f07be657c0024f2f650e
+
+## Escrow replaced on 2026-12-28
+
+The new escrow gives each task an ID such as `SPUK-28T5CY4GNF6Y` instead of 1, 2, 3. The ID is not a secret: anyone can compute it. The payment rules, the arbiter, the registry and the beacon are the same.
+
+- Previous escrow: https://robinhoodchain.blockscout.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92
+- Do not create new tasks there. Tasks and credit in it stay there and can still be settled and withdrawn. The website and the verifiers no longer use it.
 
 ## Governance and trust boundaries
 
@@ -43,7 +50,7 @@ What you have to trust:
 - The registry owner can change the verifier list and can influence which verifiers are picked.
 - Two verifiers that collude can get a wrong result paid.
 - The arbiter decides whether a disputed or escalated task pays the buyer or the seller, and which verifiers keep their fee. It cannot send funds anywhere else.
-- The contracts cannot be changed after deployment.
+- The contracts cannot be changed after deployment. A new version is a new contract at another address.
 
 ## Rules fixed in the contracts
 
@@ -57,9 +64,9 @@ What you have to trust:
 ## Status
 
 - Five verifiers, all run by the team, are registered on mainnet since 2026-12-25. "Buyer confirms" mode does not need them.
-- The first small mainnet tasks have closed: one in "Buyer confirms" mode and one in Proof of Entanglement mode.
+- The first small tasks on the new escrow have closed: one in "Buyer confirms" mode and one in Proof of Entanglement mode.
 - Source verification: all three contracts are verified on the block explorer and on Sourcify with an exact match (Solidity 0.8.39, EVM version prague, optimizer off).
-  - SpukEntanglement: [Blockscout](https://robinhoodchain.blockscout.com/address/0x4f5fef2820396e8892f9bea54374930778aeee92?tab=contract), [Sourcify](https://sourcify.dev/#/lookup/0x4f5fef2820396e8892f9bea54374930778aeee92)
+  - SpukEntanglement: [Blockscout](https://robinhoodchain.blockscout.com/address/0x310d718fbebc5b6bbb551b40f48454c80ff00679?tab=contract), [Sourcify](https://sourcify.dev/#/lookup/0x310d718fbebc5b6bbb551b40f48454c80ff00679)
   - VerifierRegistry: [Blockscout](https://robinhoodchain.blockscout.com/address/0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee?tab=contract), [Sourcify](https://sourcify.dev/#/lookup/0xe852dc0dd0664281e3bb48b250c8b1dbbac03eee)
   - DrandBeacon: [Blockscout](https://robinhoodchain.blockscout.com/address/0x9186be60c69eca16db87f07be657c0024f2f650e?tab=contract), [Sourcify](https://sourcify.dev/#/lookup/0x9186be60c69eca16db87f07be657c0024f2f650e)
 
