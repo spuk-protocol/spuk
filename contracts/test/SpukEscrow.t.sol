@@ -265,6 +265,27 @@ contract SpukEscrowTest {
         require(SELLER.balance == 1 ether);
     }
 
+    function testIdsAreNotInSequence() public {
+        uint256 a = create();
+        uint256 b = create(); // same buyer, same terms, same block
+        require(a != b && b != a + 1, "in sequence");
+        require(a != 0 && b != 0 && a < 1 << 60 && b < 1 << 60, "not 60 bits");
+        require(escrow.taskCount() == 2 && escrow.taskIds(1) == a && escrow.taskIds(2) == b, "list");
+        (address buyer,,,,,,,,) = escrow.tasks(1);
+        require(buyer == address(0), "task 1 exists");
+    }
+
+    function testTaskCode() public view {
+        code(0, "SPUK-000000000000");
+        code(6, "SPUK-000000000006");
+        code((1 << 60) - 1, "SPUK-ZZZZZZZZZZZZ");
+        code(0x1234567890ABCDE, "SPUK-28T5CY4GNF6Y");
+    }
+
+    function code(uint256 id, string memory expected) internal view {
+        require(keccak256(bytes(escrow.taskCode(id))) == keccak256(bytes(expected)), expected);
+    }
+
     function testNoReentryOnWithdraw() public {
         Greedy g = new Greedy(escrow);
         vm.prank(BUYER);

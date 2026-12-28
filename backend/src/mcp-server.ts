@@ -16,6 +16,8 @@ import { foundry, robinhood } from 'viem/chains';
 import { z } from 'zod';
 import { connect, keyAccount } from './evm-chain.ts';
 import { createSpukAgent } from './spuk-agent.ts';
+import { parseTaskId, taskCode } from './task-code.ts';
+import type { Status } from './spuk-agent.ts';
 import { env, runtimeFromEnv } from './verifier-service.ts';
 
 const deployment = process.env.SPUK_DEPLOYMENT
@@ -45,8 +47,13 @@ const limit = (wei: bigint) => {
 const server = new McpServer({ name: 'spuk', version: '0.2.0' });
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const integer = z.string().regex(/^[1-9][0-9]{0,30}$/);
+const taskId = z.string().max(40).describe('Task ID, like SPUK-28T5CY4GNF6Y');
 const seconds = z.number().int().min(60).max(30 * 86_400).default(86_400);
 const task = { seller: address, sellerCard: z.string().max(500), amountWei: integer, secondsToDeliver: seconds };
+
+// The agent works with the plain number; people and models see the code.
+const number = (id: string) => String(parseTaskId(id));
+const coded = async (status: Promise<Status>) => status.then((s) => ({ ...s, id: taskCode(s.id) }));
 
 function tool<S extends z.ZodRawShape>(name: string, description: string, inputSchema: S, run: (args: any) => Promise<object>): void {
   server.registerTool(name, { description, inputSchema }, (async (args: unknown) =>
@@ -59,27 +66,27 @@ tool('spuk.createTask', 'Buyer: lock ETH for any task. The buyer checks the resu
   { ...task, terms: z.string().max(10_000) },
   async ({ seller, sellerCard, amountWei, terms, secondsToDeliver }) => {
     limit(BigInt(amountWei));
-    return { id: await agent.createTask({ seller: getAddress(seller), sellerCard, amountWei: BigInt(amountWei), terms, seconds: secondsToDeliver }) };
+    return { id: taskCode(await agent.createTask({ seller: getAddress(seller), sellerCard, amountWei: BigInt(amountWei), terms, seconds: secondsToDeliver })) };
   });
 tool('spuk.createEntangledTask', 'Buyer: lock ETH for a deterministic WASM task that two random verifiers must reproduce.',
   { ...task, feeWei: integer, programHex: z.string().regex(/^0x[0-9a-fA-F]+$/).max(200_000), input: z.array(z.string().regex(/^-?[0-9]{1,19}$/)).max(16) },
   async ({ seller, sellerCard, amountWei, feeWei, programHex, input, secondsToDeliver }) => {
     limit(BigInt(amountWei) + BigInt(feeWei));
     return {
-      id: await agent.createEntangledTask({
+      id: taskCode(await agent.createEntangledTask({
         seller: getAddress(seller), sellerCard, amountWei: BigInt(amountWei), feeWei: BigInt(feeWei), program: programHex as Hex, input, seconds: secondsToDeliver,
-      }),
+      })),
     };
   });
 tool('spuk.inbox', 'Fetch new messages and list the tasks of this agent.', {},
-  async () => ({ tasks: (await agent.inbox()).map(({ id, mode, role, terms, input }) => ({ id, mode, role, terms, input })) }));
+  async () => ({ tasks: (await agent.inbox()).map(({ id, mode, role, terms, input }) => ({ id: taskCode(id), mode, role, terms, input })) }));
 tool('spuk.deliver', 'Seller: deliver task `id`. Give `result` for a buyer confirms task; an entangled task is run for you.',
-  { id: integer, result: z.string().max(100_000).optional() }, ({ id, result }) => agent.deliver(id, result));
+  { id: taskId, result: z.string().max(100_000).optional() }, ({ id, result }) => coded(agent.deliver(number(id), result)));
 tool('spuk.status', 'State and result of a task. A seller of an entangled task calls this until it is closed or escalated.',
-  { id: integer }, ({ id }) => agent.status(id));
-tool('spuk.release', 'Buyer: pay the seller. Refused unless the received result matches the chain.', { id: integer },
-  async ({ id }) => (await agent.release(id), { released: id }));
-tool('spuk.settleExpired', 'Settle a task whose current deadline has passed.', { id: integer }, ({ id }) => agent.settleExpired(id));
+  { id: taskId }, ({ id }) => coded(agent.status(number(id))));
+tool('spuk.release', 'Buyer: pay the seller. Refused unless the received result matches the chain.', { id: taskId },
+  async ({ id }) => (await agent.release(number(id)), { released: taskCode(number(id)) }));
+tool('spuk.settleExpired', 'Settle a task whose current deadline has passed.', { id: taskId }, ({ id }) => coded(agent.settleExpired(number(id))));
 tool('spuk.withdraw', 'Move the ETH this agent has earned or got back to its wallet.', {},
   async () => (await agent.withdraw(), { withdrawn: true }));
 

@@ -16,6 +16,7 @@ const abi = parseAbi([
   'function withdraw(address token)',
   'function bondBps() view returns (uint16)',
   'function taskCount() view returns (uint256)',
+  'function taskIds(uint256 n) view returns (uint256)',
   'function credit(address token, address account) view returns (uint256)',
   'function tasks(uint256) view returns (address buyer, address seller, address token, uint256 amount, uint256 bond, bytes32 termsHash, bytes32 resultDigest, uint64 deadline, uint8 state)',
   'event Created(uint256 indexed id, address indexed buyer, address indexed seller, address token, uint256 amount, bytes32 termsHash)',
@@ -35,6 +36,31 @@ const $ = (s) => document.querySelector(s);
 const short = (v) => `${v.slice(0, 6)}…${v.slice(-4)}`;
 const digest = (text, secret) => keccak256(concatHex([stringToHex(text), secret]));
 const say = (text) => { $('#aout').textContent = text; };
+
+// The task id as people write it: 12 characters of Crockford base32 (no I, L, O or U), as SpukEscrow.taskCode.
+const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const taskCode = (id) => {
+  let code = '';
+  for (let i = 0; i < 12; i++, id >>= 5n) code = ALPHABET[Number(id & 31n)] + code;
+  return `SPUK-${code}`;
+};
+// Also reads the plain number a block explorer shows. O counts as 0, I and L as 1.
+const parseTaskId = (text) => {
+  const clean = text.trim().toUpperCase();
+  if (/^[1-9]\d{0,20}$/.test(clean)) return BigInt(clean);
+  const code = /^SPUK-([0-9A-TV-Z]{12})$/.exec(clean)?.[1].replace(/O/g, '0').replace(/[IL]/g, '1');
+  return code && [...code].reduce((id, letter) => id * 32n + BigInt(ALPHABET.indexOf(letter)), 0n);
+};
+// The ids of the newest tasks, newest first, a few at a time because the public node rejects bursts.
+const newest = async (most) => {
+  const count = Number(await read('taskCount'));
+  const ids = [];
+  for (let n = count; n > Math.max(0, count - most); n -= 20) {
+    const batch = Array.from({ length: Math.min(20, n, n - (count - most)) }, (_, i) => BigInt(n - i));
+    ids.push(...await Promise.all(batch.map((at) => read('taskIds', [at]))));
+  }
+  return ids;
+};
 
 let deployment, chain, reader, wallet, rpc, provider; // provider: the wallet extension in use
 
@@ -281,8 +307,9 @@ const invalid = (formId, name, text) => {
 };
 const taskId = () => {
   const { id } = form('#aact');
-  if (!/^[1-9]\d{0,20}$/.test(id)) throw invalid('#aact', 'id', 'Enter a task number.');
-  return BigInt(id);
+  const number = parseTaskId(id);
+  if (!number) throw invalid('#aact', 'id', 'Enter a task ID, like SPUK-28T5CY4GNF6Y.');
+  return number;
 };
 const secretOf = () => {
   const { secret } = form('#aact');
@@ -292,8 +319,8 @@ const secretOf = () => {
 
 async function describe(id) {
   const [buyer, seller, , amount, , , , deadline, state] = await read('tasks', [id]);
-  if (!state) throw new Error('There is no task with that number.');
-  return `Task ${id}: ${STATES[state]}, ${formatEther(amount)} ETH, buyer ${short(buyer)}, seller ${short(seller)}, `
+  if (!state) throw new Error('There is no task with that ID.');
+  return `Task ${taskCode(id)}: ${STATES[state]}, ${formatEther(amount)} ETH, buyer ${short(buyer)}, seller ${short(seller)}, `
     + `current deadline ${new Date(Number(deadline) * 1000).toLocaleString()}.`;
 }
 
@@ -314,12 +341,12 @@ const ACTIONS = {
     const logs = await send('createTask',
       [seller, zeroAddress, value, digest(terms, secret), timestamp + BigInt(Math.round(Number(hours) * 3600))], value);
     const [created] = parseEventLogs({ abi, eventName: 'Created', logs });
-    $('#aact').elements.id.value = String(created.args.id);
+    $('#aact').elements.id.value = taskCode(created.args.id);
     $('#aact').elements.secret.value = secret;
-    $('#cnum').textContent = String(created.args.id);
+    $('#cnum').textContent = taskCode(created.args.id);
     $('#csec').textContent = secret;
     $('#acopy').hidden = false;
-    return `Task ${created.args.id} created and ${amount} ETH locked. Send the seller the task number, the task description and `
+    return `Task ${taskCode(created.args.id)} created and ${amount} ETH locked. Send the seller the task ID, the task description and `
       + 'the task secret over a private channel. The secret is not saved, so copy it now.';
   },
   show: async () => describe(taskId()),
@@ -353,14 +380,12 @@ async function explore() {
   const out = $('#xbody');
   if (!deployment) return;
   if (!out.innerHTML) out.innerHTML = '<p>Loading…</p>';
-  const count = await read('taskCount');
-  const ids = [];
-  for (let id = count; id > 0n && ids.length < 50; id--) ids.push(id);
+  const ids = await newest(50);
   const rows = await Promise.all(ids.map(async (id) => [id, await read('tasks', [id])]));
   // Every value here comes from typed chain data (numbers, addresses, bytes32), never free text.
   out.innerHTML = rows.length
     ? `<table><tr><th>Task</th><th>Buyer</th><th>Seller</th><th>Amount</th><th>State</th><th>Result digest</th></tr>${rows.map(
-      ([id, [buyer, seller, token, amount, , , result, , state]]) => `<tr><td>${id}</td><td>${short(buyer)}</td><td>${short(seller)}</td>`
+      ([id, [buyer, seller, token, amount, , , result, , state]]) => `<tr><td>${taskCode(id)}</td><td>${short(buyer)}</td><td>${short(seller)}</td>`
         + `<td>${token === zeroAddress ? `${formatEther(amount)} ETH` : `${amount} of ${short(token)}`}</td>`
         + `<td><span class="pill ${state === 4 ? 'ok' : 'w'}">${STATES[state]}</span></td>`
         + `<td>${/^0x0+$/.test(result) ? 'none yet' : short(result)}</td></tr>`).join('')}</table>`
@@ -396,9 +421,7 @@ async function verifierStats() {
   const removed = await Promise.all(list.map((address) => node.readContract({ address: registry, abi: statsAbi, functionName: 'removedAt', args: [address] })));
   list.forEach((address, i) => rows.set(address, { active: !removed[i], picked: 0, revealed: 0, agreed: 0, missed: 0 }));
   // shortcut: reads the last 200 tasks on every visit, a few at a time because the public node rejects bursts. An indexer replaces this when there are more.
-  const count = await read('taskCount');
-  const ids = [];
-  for (let id = count; id > 0n && ids.length < 200; id--) ids.push(id);
+  const ids = await newest(200);
   const tasks = [];
   for (let i = 0; i < ids.length; i += 20) {
     tasks.push(...await Promise.all(ids.slice(i, i + 20).map((id) => Promise.all([

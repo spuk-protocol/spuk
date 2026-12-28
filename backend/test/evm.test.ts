@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { uncompress } from '../src/evm-beacon.ts';
 import { acceptOffer, completeOffer, createOffer } from '../src/channel.ts';
 import { checkEntangledOffer, generateVerifierKey, inputHash, keyHash, openPackage, programHash, receivePackage, sealPackage, sendPackage } from '../src/evm-verifier.ts';
+import { parseTaskId, taskCode } from '../src/task-code.ts';
 import { RelayBox, createRelay, inboxId, post, take } from '../src/relay.ts';
 
 test('XChaCha20 session carries messages in order and rejects changes and replays', async () => {
@@ -129,4 +130,17 @@ test('a compressed drand signature becomes the point DrandBeacon verifies', () =
   const published = '895bbfadc9d5ecc82b5b4acd9b7b3752dbdb0c66786d40428ad973f27474ef78c92c498c1c0be3b748170334dd58df0b';
   const fixture = /SIG_A = hex"([0-9a-f]+)"/.exec(readFileSync(new URL('../../contracts/test/DrandFixtures.sol', import.meta.url), 'utf8'))![1];
   assert.equal(uncompress(published), `0x${fixture}`);
+});
+
+test('a task code and the number on chain are the same id', () => {
+  assert.equal(taskCode(0x1234567890abcden), 'SPUK-28T5CY4GNF6Y'); // the same value as in SpukEscrow.t.sol
+  assert.equal(taskCode((1n << 60n) - 1n), 'SPUK-ZZZZZZZZZZZZ');
+  assert.throws(() => taskCode(1n << 60n));
+  for (const text of ['SPUK-28T5CY4GNF6Y', ' spuk-28t5cy4gnf6y ', String(0x1234567890abcden)]) {
+    assert.equal(parseTaskId(text), 0x1234567890abcden);
+  }
+  assert.equal(parseTaskId('SPUK-OOOOOOOOOOIL'), 33n);
+  for (const text of ['', '0', 'SPUK-', '28T5CY4GNF6Y', 'SPUK-28T5CY4GNF6', 'SPUK-28T5CY4GNF6U']) {
+    assert.throws(() => parseTaskId(text), /not a task id/);
+  }
 });

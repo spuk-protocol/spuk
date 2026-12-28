@@ -24,6 +24,7 @@ export const entanglementAbi = parseAbi([
   'function arbitrate(uint256 id, bool paySeller, bool[2] verifierRight)',
   'function timeout(uint256 id)',
   'function taskCount() view returns (uint256)',
+  'function taskIds(uint256 n) view returns (uint256)',
   'function credit(address token, address account) view returns (uint256)',
   'function tasks(uint256) view returns (address buyer, address seller, address token, uint256 amount, uint256 bond, bytes32 termsHash, bytes32 resultDigest, uint64 deadline, uint8 state)',
 ]);

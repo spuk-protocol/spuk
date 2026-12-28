@@ -41,7 +41,8 @@ contract SpukEscrow {
     uint16 public immutable bondBps;
 
     uint256 public taskCount;
-    mapping(uint256 => Task) public tasks;
+    mapping(uint256 n => uint256 id) public taskIds; // the ids in order of creation, from 1 to taskCount
+    mapping(uint256 id => Task) public tasks;
     mapping(address token => mapping(address account => uint256)) public credit;
 
     /// The most that one task may lock, per token. Zero means the token is not accepted yet.
@@ -49,6 +50,7 @@ contract SpukEscrow {
     mapping(address token => uint256) public maxAmount;
 
     event Created(uint256 indexed id, address indexed buyer, address indexed seller, address token, uint256 amount, bytes32 termsHash);
+    event TaskCode(uint256 indexed id, string code); // the id as people write it
     event Delivered(uint256 indexed id, bytes32 resultDigest);
     event Disputed(uint256 indexed id, uint256 bond);
     event Closed(uint256 indexed id, uint256 toBuyer, uint256 toSeller);
@@ -96,10 +98,30 @@ contract SpukEscrow {
             revert BadValue();
         }
         if (amount > maxAmount[token]) revert OverLimit();
-        id = ++taskCount;
+        id = newId(termsHash);
         tasks[id] = Task(msg.sender, seller, token, amount, 0, termsHash, bytes32(0), deadline, State.Open);
         emit Created(id, msg.sender, seller, token, amount, termsHash);
+        emit TaskCode(id, taskCode(id));
         take(token, amount);
+    }
+
+    /// The id as "SPUK-" and 12 characters of Crockford base32, which has no I, L, O or U.
+    function taskCode(uint256 id) public pure returns (string memory) {
+        bytes memory code = "SPUK-000000000000";
+        bytes32 alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        for (uint256 i = 16; i > 4; i--) {
+            code[i] = alphabet[id & 31];
+            id >>= 5;
+        }
+        return string(code);
+    }
+
+    /// An unused 60 bit id. It only looks random: anyone can compute it, so nothing may rely on it being secret.
+    function newId(bytes32 termsHash) internal returns (uint256 id) {
+        uint256 n = ++taskCount;
+        id = uint256(keccak256(abi.encode(block.chainid, address(this), msg.sender, termsHash, n))) >> 196;
+        while (id == 0 || tasks[id].state != State.None) id = uint256(keccak256(abi.encode(id, n))) >> 196;
+        taskIds[n] = id;
     }
 
     function deliver(uint256 id, bytes32 resultDigest) external noReentry {

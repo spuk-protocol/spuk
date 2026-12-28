@@ -148,5 +148,19 @@ class EvmInterop(unittest.TestCase):
         self.assertEqual(token.functions.balanceOf(self.buyer).call(), 1000)
 
 
+@unittest.skipUnless(importlib.util.find_spec("web3"), "needs web3")
+class TaskCode(unittest.TestCase):
+    def test_code_and_number_are_the_same_id(self):
+        from spuk_sdk.evm import parse_task_id, task_code
+
+        self.assertEqual(task_code(0x1234567890ABCDE), "SPUK-28T5CY4GNF6Y")  # as in SpukEscrow.t.sol
+        for text in ("SPUK-28T5CY4GNF6Y", " spuk-28t5cy4gnf6y ", str(0x1234567890ABCDE)):
+            self.assertEqual(parse_task_id(text), 0x1234567890ABCDE)
+        self.assertEqual(parse_task_id("SPUK-OOOOOOOOOOIL"), 33)
+        for text in ("", "0", "28T5CY4GNF6Y", "SPUK-28T5CY4GNF6", "SPUK-28T5CY4GNF6U"):
+            with self.assertRaises(ValueError):
+                parse_task_id(text)
+
+
 if __name__ == "__main__":
     unittest.main()

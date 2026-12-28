@@ -205,6 +205,7 @@ __pycache__/
 !/backend/src/mcp-server.ts
 !/backend/src/relay.ts
 !/backend/src/spuk-agent.ts
+!/backend/src/task-code.ts
 !/backend/src/verifier-check.ts
 !/backend/src/verifier-service.ts
 !/sdk-python/pyproject.toml

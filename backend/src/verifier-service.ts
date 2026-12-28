@@ -62,6 +62,7 @@ export async function createVerifier({ client, wallet, escrow, relayUrl, stateDi
   // shortcut: packages live in memory. One lost by a restart before the commit escalates that task.
   let packages: TaskPackage[] = [];
   const closed = new Set<bigint>();
+  const ids: bigint[] = []; // every task id, in order of creation
 
   async function publish(): Promise<void> {
     // The relay forgets everything on restart, so look before posting.
@@ -128,8 +129,11 @@ export async function createVerifier({ client, wallet, escrow, relayUrl, stateDi
     await publish();
     await collect();
     const count = await client.readContract({ ...contract, functionName: 'taskCount' });
+    while (ids.length < count) {
+      ids.push(await client.readContract({ ...contract, functionName: 'taskIds', args: [BigInt(ids.length + 1)] }));
+    }
     // shortcut: reads every task that is not closed. Follow the Assigned events once there are many.
-    for (let id = 1n; id <= count; id++) {
+    for (const id of ids) {
       if (closed.has(id)) continue;
       await handle(id).catch((error) => log(`task ${id}: ${error.shortMessage ?? error.message}`));
     }

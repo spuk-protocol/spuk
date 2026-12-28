@@ -7,6 +7,7 @@ given Web3 object can already sign for.
 
 import base64
 import json
+import re
 import secrets
 import time
 import urllib.error
@@ -56,6 +57,29 @@ _APPROVE_ABI = [_fn("approve", "address spender,uint256 amount")]
 def digest(data: bytes, task_secret: bytes) -> bytes:
     """d = keccak256(data || taskSecret)."""
     return bytes(Web3.keccak(data + task_secret))
+
+
+_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32: no I, L, O or U
+
+
+def task_code(task_id: int) -> str:
+    """The task id as people write it, as SpukEscrow.taskCode."""
+    if not 0 <= task_id < 1 << 60:
+        raise ValueError("not a task id")
+    return "SPUK-" + "".join(_ALPHABET[task_id >> shift & 31] for shift in range(55, -1, -5))
+
+
+def parse_task_id(text: str) -> int:
+    """Reads a code, or the plain number a block explorer shows. O counts as 0, I and L as 1."""
+    clean = text.strip().upper()
+    if re.fullmatch(r"[1-9][0-9]{0,30}", clean):
+        return int(clean)
+    if not re.fullmatch(r"SPUK-[0-9A-TV-Z]{12}", clean):
+        raise ValueError("not a task id: it looks like SPUK-28T5CY4GNF6Y")
+    task_id = 0
+    for letter in clean[5:].translate(str.maketrans("OIL", "011")):
+        task_id = task_id * 32 + _ALPHABET.index(letter)
+    return task_id
 
 
 class Escrow:

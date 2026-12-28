@@ -69,12 +69,13 @@ contract SpukEntanglement is SpukEscrow {
             revert BadValue();
         }
         if (amount + fee > maxAmount[token]) revert OverLimit();
-        id = ++taskCount;
+        id = newId(termsHash);
         tasks[id] = Task(msg.sender, seller, token, amount, 0, termsHash, bytes32(0), deadline, State.Sealed);
         entangled[id].programHash = programHash;
         entangled[id].inputHash = inputHash;
         entangled[id].fee = fee;
         emit Created(id, msg.sender, seller, token, amount, termsHash);
+        emit TaskCode(id, taskCode(id));
         emit EntangledCreated(id, programHash, inputHash, fee);
         take(token, amount + fee);
     }

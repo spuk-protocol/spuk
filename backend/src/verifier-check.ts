@@ -97,7 +97,8 @@ try {
   const { timestamp } = await client.getBlock();
   await call(buyer!, 'createEntangled',
     [seller, zeroAddress, 1000n, 20n, keccak256(toHex('terms')), onChain.programHash, onChain.inputHash, timestamp + 3600n], 1020n);
-  const id = await client.readContract({ address: escrow, abi: entanglementAbi, functionName: 'taskCount' });
+  const count = await client.readContract({ address: escrow, abi: entanglementAbi, functionName: 'taskCount' });
+  const id = await client.readContract({ address: escrow, abi: entanglementAbi, functionName: 'taskIds', args: [count] });
   await call(seller!, 'commitResult', [id, commitment(result, salt, seller!, id)]);
   await call(team!, 'assign', [id, toHex(randomBytes(32))]);
 
