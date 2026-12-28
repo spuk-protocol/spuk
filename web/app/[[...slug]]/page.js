@@ -17,9 +17,17 @@ function contractAddress() {
     + `<button type="button" data-ca="${ca}" aria-label="Copy the contract address"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button></div>`;
 }
 
+// With a token address on the site, "there is nothing to buy" would confuse people.
+const TOKEN_TEXT = [
+  ['None of these contracts is a token, so there is nothing to buy.', 'These are the protocol contracts, not the token. Do not send funds to them directly.'],
+  ['It is not a token, so there is nothing to buy.', 'It is not the token. Do not send funds to it directly.'],
+];
+
 export default function Page() {
   // Our own static file. Never put user input in it. Read on each render so dev shows edits.
-  const markup = readFileSync(join(process.cwd(), 'app/markup.html'), 'utf8').replaceAll('<!--CA-->', contractAddress());
+  const ca = contractAddress();
+  let markup = readFileSync(join(process.cwd(), 'app/markup.html'), 'utf8').replaceAll('<!--CA-->', ca);
+  if (ca) for (const [before, after] of TOKEN_TEXT) markup = markup.replace(before, after);
   return (
     <>
       <div dangerouslySetInnerHTML={{ __html: markup }} />
