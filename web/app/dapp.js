@@ -36,7 +36,7 @@ const short = (v) => `${v.slice(0, 6)}…${v.slice(-4)}`;
 const digest = (text, secret) => keccak256(concatHex([stringToHex(text), secret]));
 const say = (text) => { $('#aout').textContent = text; };
 
-let deployment, chain, reader, wallet, rpc;
+let deployment, chain, reader, wallet, rpc, provider; // provider: the wallet extension in use
 
 // Some mobile operators block the address of the public node. The site can also read the chain through
 // its own address (/rpc, see vercel.json). The first of the two to answer is used for this visit;
@@ -102,38 +102,83 @@ async function showAccount() {
   $('#acred').textContent = `${formatEther(credit)} ETH`;
 }
 
-const useAccount = (account) => createWalletClient({ account, chain, transport: custom(window.ethereum) });
+// Each installed wallet announces itself (EIP-6963). window.ethereum holds only one of them, so it is
+// just the fallback for a wallet that does not announce itself.
+const found = new Map();
+addEventListener('eip6963:announceProvider', ({ detail }) => {
+  if (detail?.info?.uuid && detail.provider?.request) found.set(detail.info.uuid, detail);
+});
+const findWallets = () => {
+  dispatchEvent(new Event('eip6963:requestProvider'));
+  if (found.size) return [...found.values()];
+  return window.ethereum ? [{ info: { name: 'Browser wallet' }, provider: window.ethereum }] : [];
+};
+findWallets();
 
-async function disconnect() {
-  wallet = undefined;
-  // Asks the extension to forget this site. Not every wallet supports it.
-  await window.ethereum?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }).catch(() => {});
+const cancelled = () => Object.assign(new Error('Cancelled'), { code: 4001 });
+
+// Asks which wallet to use. With one wallet and nothing connected there is nothing to choose.
+function chooseWallet() {
+  const wallets = findWallets();
+  if (!wallets.length) throw new Error('No wallet extension found in this browser.');
+  if (wallets.length === 1 && !wallet) return wallets[0].provider;
+  return new Promise((resolve, reject) => {
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.id = 'wpick';
+    dialog.setAttribute('aria-labelledby', 'wpickt');
+    dialog.innerHTML = '<b id="wpickt">Choose a wallet</b><div></div><small>Wallets installed in this browser.</small><button type="button" class="btn">Cancel</button>';
+    for (const { info, provider: p } of wallets) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      const icon = String(info.icon ?? '').trim(); // Phantom puts a line break before its icon
+      if (/^data:image\//.test(icon)) row.append(Object.assign(new Image(28, 28), { src: icon, alt: '' }));
+      row.append(wallet && p === provider ? `${info.name} (connected)` : info.name);
+      row.onclick = () => { resolve(p); dialog.close(); };
+      dialog.children[1].append(row);
+    }
+    dialog.lastChild.onclick = () => dialog.close();
+    dialog.onclose = () => { dialog.remove(); reject(cancelled()); }; // no effect after a choice
+    dialog.showModal();
+  });
 }
 
-// Switching accounts in the extension switches the account here too.
-window.ethereum?.on?.('accountsChanged', ([account]) => {
-  if (!wallet || wallet.transport.type !== 'custom') return;
-  wallet = account ? useAccount(account) : undefined;
-  showAccount().catch(() => {});
-});
+const useAccount = (account) => createWalletClient({ account, chain, transport: custom(provider) });
 
-// Moving the wallet to another network after connecting disconnects it here.
-window.ethereum?.on?.('chainChanged', (chainId) => {
-  if (!wallet || Number(chainId) === chain?.id) return;
-  wallet = undefined;
-  say(`Disconnected: the wallet moved to another network. Switch it to ${chain?.name} and connect again.`);
-  showAccount().catch(() => {});
-});
+async function disconnect() {
+  const old = provider;
+  wallet = provider = undefined;
+  // Asks the extension to forget this site. Not every wallet supports it.
+  await old?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }).catch(() => {});
+}
+
+const watched = new WeakSet();
+function watch(p) {
+  if (watched.has(p)) return;
+  watched.add(p);
+  // Switching accounts in the extension switches the account here too.
+  p.on?.('accountsChanged', ([account]) => {
+    if (!wallet || p !== provider) return;
+    wallet = account ? useAccount(account) : undefined;
+    showAccount().catch(() => {});
+  });
+  // Moving the wallet to another network after connecting disconnects it here.
+  p.on?.('chainChanged', (chainId) => {
+    if (!wallet || p !== provider || Number(chainId) === chain?.id) return;
+    wallet = undefined;
+    say(`Disconnected: the wallet moved to another network. Switch it to ${chain?.name} and connect again.`);
+    showAccount().catch(() => {});
+  });
+}
 
 // Asks the wallet to move to the SPUK network, and to add it first if the wallet does not know it.
-async function switchNetwork() {
-  if (!chain || !window.ethereum) return;
+async function switchNetwork(p = provider) {
+  if (!chain || !p) return;
   const chainId = `0x${chain.id.toString(16)}`;
   try {
-    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
+    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
   } catch (error) {
     if ((error?.code ?? error?.data?.originalError?.code) !== 4902) throw error;
-    await window.ethereum.request({
+    await p.request({
       method: 'wallet_addEthereumChain',
       params: [{ chainId, chainName: chain.name, nativeCurrency: chain.nativeCurrency, rpcUrls: chain.rpcUrls.default.http, blockExplorerUrls: EXPLORERS[chain.id] ? [EXPLORERS[chain.id]] : undefined }],
     });
@@ -142,13 +187,19 @@ async function switchNetwork() {
 
 class WrongNetwork extends Error {}
 
+// Connects a wallet, or moves to another one. The old wallet stays in use until the new one is ready.
+let attempts = 0;
 async function connectInjected() {
-  if (!window.ethereum) throw new Error('No wallet extension found in this browser.');
-  const [account] = await window.ethereum.request({ method: 'eth_requestAccounts' });
-  await switchNetwork().catch(() => {});
+  const attempt = ++attempts;
+  const p = await chooseWallet();
+  const [account] = await p.request({ method: 'eth_requestAccounts' });
+  await switchNetwork(p).catch(() => {});
   // A wallet set to another network (Solana, Ethereum main network, ...) is not accepted.
-  const current = Number(await window.ethereum.request({ method: 'eth_chainId' }));
+  const current = Number(await p.request({ method: 'eth_chainId' }));
   if (chain && current !== chain.id) throw new WrongNetwork(`Wrong network. Switch your wallet to ${chain?.name ?? 'the SPUK network'} and connect again.`);
+  if (attempt !== attempts) throw cancelled(); // a later choice replaced this one
+  provider = p;
+  watch(p);
   wallet = useAccount(account);
   await showAccount();
 }
@@ -158,12 +209,12 @@ const navWallet = document.getElementById('navwallet');
 const menu = document.body.appendChild(document.createElement('div'));
 menu.id = 'wmenu';
 menu.hidden = true;
-menu.innerHTML = '<small id="wnet" style="display:block;padding:6px 12px;opacity:.65"></small><button type="button" data-w="copy">Copy address</button><button type="button" data-w="disconnect">Disconnect</button>';
+menu.innerHTML = '<small id="wnet" style="display:block;padding:6px 12px;opacity:.65"></small><button type="button" data-w="copy">Copy address</button><button type="button" data-w="switch">Switch wallet</button><button type="button" data-w="disconnect">Disconnect</button>';
 const openMenu = (open) => {
   menu.hidden = !open;
   navWallet.setAttribute('aria-expanded', String(open));
   if (!open) return;
-  window.ethereum?.request({ method: 'eth_chainId' }).then((id) => {
+  provider?.request({ method: 'eth_chainId' }).then((id) => {
     $('#wnet').textContent = `Network: ${Number(id) === chain?.id ? chain.name : `chain ${Number(id)}`}`;
   }).catch(() => {});
   const box = navWallet.getBoundingClientRect();
@@ -179,25 +230,27 @@ menu.addEventListener('click', async (event) => {
   if (!choice || !wallet) return;
   openMenu(false);
   if (choice === 'copy') return void navigator.clipboard?.writeText(wallet.account.address).catch(() => {});
+  if (choice === 'switch') return void connectFromNav();
   await disconnect();
   say('Wallet disconnected.');
   await showAccount();
 });
 
-navWallet?.addEventListener('click', async () => {
-  if (wallet) return openMenu(menu.hidden);
+async function connectFromNav() {
   try {
     await connectInjected();
   } catch (error) {
-    navWallet.textContent = !window.ethereum ? 'No wallet found' : (error?.code === 4001 ? 'Cancelled' : error instanceof WrongNetwork ? 'Wrong network' : 'Not connected');
-    setTimeout(() => { navWallet.textContent = 'Connect Wallet'; }, 2500);
+    navWallet.textContent = !findWallets().length ? 'No wallet found' : (error?.code === 4001 ? 'Cancelled' : error instanceof WrongNetwork ? 'Wrong network' : 'Not connected');
+    setTimeout(() => { navWallet.textContent = wallet ? short(wallet.account.address) : 'Connect Wallet'; }, 2500);
   }
-});
+}
+navWallet?.addEventListener('click', () => (wallet ? openMenu(menu.hidden) : connectFromNav()));
 
 // Accounts that a local node has unlocked. No private key is involved.
 async function connectLocal(index) {
   const transport = http(deployment.rpc);
   const accounts = await createWalletClient({ chain, transport }).getAddresses();
+  provider = undefined;
   wallet = createWalletClient({ account: accounts[index], chain, transport });
 }
 
