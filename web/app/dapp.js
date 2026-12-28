@@ -255,14 +255,22 @@ async function connectLocal(index) {
 }
 
 const form = (id) => Object.fromEntries(new FormData($(id)));
+// Shows the problem at the field itself, next to the message above the forms.
+const invalid = (formId, name, text) => {
+  const field = $(formId).elements[name];
+  field.setCustomValidity(text);
+  field.reportValidity();
+  field.addEventListener('input', () => field.setCustomValidity(''), { once: true });
+  return new Error(text);
+};
 const taskId = () => {
   const { id } = form('#aact');
-  if (!/^[1-9]\d{0,20}$/.test(id)) throw new Error('Enter a task number.');
+  if (!/^[1-9]\d{0,20}$/.test(id)) throw invalid('#aact', 'id', 'Enter a task number.');
   return BigInt(id);
 };
 const secretOf = () => {
   const { secret } = form('#aact');
-  if (!/^0x[0-9a-fA-F]{64}$/.test(secret)) throw new Error('Enter the task secret (0x and 64 characters).');
+  if (!/^0x[0-9a-fA-F]{64}$/.test(secret)) throw invalid('#aact', 'secret', 'Enter the task secret (0x and 64 characters).');
   return secret;
 };
 
@@ -280,10 +288,10 @@ const ACTIONS = {
   seller: async () => { await connectLocal(1); return 'Using the local test seller.'; },
   create: async () => {
     const { seller, amount, terms, hours } = form('#anew');
-    if (!isAddress(seller)) throw new Error('The seller address is not valid.');
-    if (!/^\d+(\.\d{1,18})?$/.test(amount) || !Number(amount)) throw new Error('Enter an amount in ETH.');
-    if (!terms) throw new Error('Describe the task.');
-    if (!(Number(hours) > 0)) throw new Error('Enter the hours to deliver, for example 24.');
+    if (!isAddress(seller)) throw invalid('#anew', 'seller', 'The seller address is not valid.');
+    if (!/^\d+(\.\d{1,18})?$/.test(amount) || !Number(amount)) throw invalid('#anew', 'amount', 'Enter an amount in ETH.');
+    if (!terms.trim()) throw invalid('#anew', 'terms', 'Write the task description.');
+    if (!(Number(hours) > 0)) throw invalid('#anew', 'hours', 'Enter the hours to deliver, for example 24.');
     const secret = `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
     const value = parseEther(amount);
     const { timestamp } = await reader.getBlock();
@@ -295,13 +303,13 @@ const ACTIONS = {
     $('#cnum').textContent = String(created.args.id);
     $('#csec').textContent = secret;
     $('#acopy').hidden = false;
-    return `Task ${created.args.id} created and ${amount} ETH locked. Send the seller the task number, the terms and `
+    return `Task ${created.args.id} created and ${amount} ETH locked. Send the seller the task number, the task description and `
       + 'the task secret over a private channel. The secret is not saved, so copy it now.';
   },
   show: async () => describe(taskId()),
   deliver: async () => {
     const { result } = form('#aact');
-    if (!result) throw new Error('Enter the result.');
+    if (!result) throw invalid('#aact', 'result', 'Enter the result.');
     await send('deliver', [taskId(), digest(result, secretOf())]);
     return 'Delivered. Only the digest is on chain: send the result itself to the buyer over a private channel.';
   },
